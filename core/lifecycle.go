@@ -63,7 +63,7 @@ func (b *Bus) observe(ctx context.Context,id string,refresh bool)(Agent,bool,err
 	a.Reachability="unreachable"
 	if ok{
 		a.Reachability="reachable"
-		if refresh{a.Card=info.Native;a.Metadata=&info.Metadata;a.UpdatedAt=now}
+		if refresh{if ref.protocol=="a2a"{a.Card=info.Native};a.Metadata=&info.Metadata;a.UpdatedAt=now}
 	}
 	raw,err:=json.Marshal(a);if err!=nil{return Agent{},false,err}
 	b.mu.Lock()

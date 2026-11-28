@@ -36,7 +36,8 @@ func(b *Bus) register(ctx context.Context,id,protocol,address string)(Agent,erro
 	info,ref,err:=b.resolve(ctx,protocol,address)
 	if err!=nil{return Agent{},fmt.Errorf("%w: agent resolution or validation failed: %v",ErrInvalid,err)}
 	now:=time.Now().UTC()
-	a:=Agent{ID:id,Protocol:ref.protocol,CardURL:ref.address,Endpoint:ref.target,Capacity:ref.capacity,Metadata:&info.Metadata,Card:info.Native,UpdatedAt:now,Reachability:"reachable",ObservedAt:&now}
+	a:=Agent{ID:id,Protocol:ref.protocol,CardURL:ref.address,Endpoint:ref.target,Capacity:ref.capacity,Metadata:&info.Metadata,UpdatedAt:now,Reachability:"reachable",ObservedAt:&now}
+	if ref.protocol=="a2a"{a.Card=info.Native}
 	raw,err:=json.Marshal(a);if err!=nil{return Agent{},err}
 	b.mu.Lock();defer b.mu.Unlock()
 	_,err=b.store.Registry.Create(id,raw)

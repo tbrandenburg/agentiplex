@@ -20,7 +20,7 @@ type Agent struct {
 	Endpoint string `json:"endpoint"` // opaque resolved activation target
 	Capacity string `json:"capacityKey,omitempty"`
 	Metadata *AgentMetadata `json:"metadata,omitempty"`
-	Card json.RawMessage `json:"card"` // native A2A card; absent for session agents
+	Card json.RawMessage `json:"card,omitempty"` // native A2A card; absent for session agents
 	UpdatedAt time.Time `json:"updatedAt"`
 }
 

@@ -56,9 +56,13 @@ type Result struct {
 	Observed  bool
 }
 
-// Adapter is the minimal outbound boundary. Submit must not wait for an
-// accepted long-running execution to finish. Observe must never start work.
-// A nil observation or transient error is not proof that execution stopped.
+// Adapter is the minimal outbound boundary. ResolveAgent must resolve an
+// existing binding without activating it. CapacityKey is deterministic across
+// restart and must identify aliases of the same execution capacity.
+// Submit must return promptly once a long-running execution is accepted;
+// a submission error may conceal execution and is not permission to replay.
+// Observe never starts work. Transient errors retain the known reference;
+// ErrLost means the reference cannot be reconciled, not that replay is safe.
 type Adapter interface {
 	ResolveAgent(context.Context, string) (AgentInfo, error)
 	CapacityKey(target string) string

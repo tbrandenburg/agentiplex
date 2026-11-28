@@ -125,7 +125,7 @@ func (b *Bus) ApplyRegistry(ctx context.Context,r Registry)error{
 		a,err:=b.Agent(id)
 		if errors.Is(err,ErrNotFound){continue}
 		if err!=nil{return err}
-		if !sameCard(r.Agents[id].URL,a.CardURL){return fmt.Errorf("registry.agents.%s: configured url %s differs from persisted registration %s; refusing to retarget",id,r.Agents[id].URL,a.CardURL)}
+		if protocolOf(a.Protocol)!="a2a"||!sameCard(r.Agents[id].URL,a.CardURL){return fmt.Errorf("registry.agents.%s: configured url %s differs from persisted registration %s; refusing to retarget",id,r.Agents[id].URL,a.CardURL)}
 		existing[id]=true
 	}
 	for _,kind:=range []string{"group","pool"}{

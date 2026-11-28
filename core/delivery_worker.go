@@ -183,7 +183,7 @@ func(b *Bus) poll(ctx context.Context,m *nats.Msg,d *Delivery){
 	if err!=nil||r==nil{
 		// Never discard the known task handle or release its endpoint merely
 		// because observation failed. Retain the last valid snapshot, and
-		// retry only GetTask (never SendMessage or pool reassignment).
+		// retry only observation (never submit or reassign a pool recipient).
 		if d.PollFailures<63{d.PollFailures++}
 		detail:="task status unavailable; monitoring continues"
 		if err==nil{detail="task status invalid; monitoring continues"}
