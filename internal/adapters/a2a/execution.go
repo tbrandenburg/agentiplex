@@ -20,7 +20,11 @@ func (c *Client) ResolveAgent(ctx context.Context, address string) (execution.Ag
 	if err != nil {
 		return execution.AgentInfo{}, err
 	}
-	return execution.AgentInfo{Address: address, Target: target, Metadata: raw}, nil
+	metadata := execution.Metadata{Name: card.Name, Description: card.Description}
+	for _, skill := range card.Skills {
+		metadata.Skills = append(metadata.Skills, execution.Skill{ID: skill.ID, Name: skill.Name, Tags: skill.Tags})
+	}
+	return execution.AgentInfo{Address: address, Target: target, Metadata: metadata, Native: raw}, nil
 }
 
 // Preserve the existing one-active-execution-per-endpoint rule, including

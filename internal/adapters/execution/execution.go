@@ -12,12 +12,25 @@ import (
 // permission to submit it again.
 var ErrLost = errors.New("execution lost")
 
-// AgentInfo is a resolved registration. Metadata is the native protocol
-// document, retained for the existing public A2A card representation.
+// Metadata is the small discovery projection shared by all agents.
+type Metadata struct {
+	Name string `json:"name"`
+	Description string `json:"description"`
+	Skills []Skill `json:"skills,omitempty"`
+}
+
+type Skill struct {
+	ID string `json:"id"`
+	Name string `json:"name"`
+	Tags []string `json:"tags,omitempty"`
+}
+
+// AgentInfo carries a resolved target and optional native registration document.
 type AgentInfo struct {
-	Address  string
-	Target   string
-	Metadata json.RawMessage
+	Address string
+	Target string
+	Metadata Metadata
+	Native json.RawMessage
 }
 
 type Request struct {

@@ -144,16 +144,19 @@ func(b *Bus) process(ctx context.Context,m *nats.Msg){
 	// prepareRecipient has already atomically checked capacity and persisted
 	// attempting under mu. Never send before durable attempt intent.
 	call,cancel:=context.WithTimeout(ctx,b.cfg.Timeout)
-	result,err:=b.adapter.Submit(call,execution.Request{Target:d.Endpoint,ID:d.ID,Text:d.Text});cancel()
+	a:=b.adapters[protocolOf(d.Protocol)]
+	if a==nil{cancel();b.settle(m,&d,"uncertain","execution adapter unavailable after attempt intent");return}
+	result,err:=a.Submit(call,execution.Request{Target:d.Endpoint,ID:d.ID,Text:d.Text});cancel()
 	if err!=nil{b.settle(m,&d,"uncertain","send outcome unknown; no automatic replay");return}
 	if result==nil{b.settle(m,&d,"uncertain","empty execution response");return}
 	b.recordExecution(m,&d,result)
 }
 
 func(b *Bus) recordExecution(m *nats.Msg,d *Delivery,r *execution.Result){
+	if r.State=="accepted" && r.ID==""{b.settle(m,d,"uncertain","missing execution ID");return}
 	d.applyExecution(r)
 	switch {
-	case r.State=="accepted" && r.ID!="":
+	case r.State=="accepted":
 		b.laterAfter(m,d,"accepted",r.Detail,b.cfg.pollDelay(0))
 	case terminalState(r.State):
 		b.settle(m,d,r.State,r.Detail)
@@ -166,10 +169,15 @@ func(b *Bus) poll(ctx context.Context,m *nats.Msg,d *Delivery){
 	if ctx.Err()!=nil{_ = m.Nak();return}
 	// Each lookup has a transport deadline; accepted execution does not.
 	call,cancel:=context.WithTimeout(ctx,b.cfg.Timeout)
-	r,err:=b.adapter.Observe(call,execution.Ref{Target:d.Endpoint,ID:string(d.TaskID)});cancel()
+	var r *execution.Result
+	var err error
+	if a:=b.adapters[protocolOf(d.Protocol)];a!=nil{
+		r,err=a.Observe(call,execution.Ref{Target:d.Endpoint,ID:d.TaskID})
+	}else{err=errors.New("execution adapter unavailable")}
+	cancel()
 	if ctx.Err()!=nil{_ = m.Nak();return}
 	d.Polls++
-	if errors.Is(err,execution.ErrLost)||(err==nil&&r!=nil&&r.ID!=string(d.TaskID)){
+	if errors.Is(err,execution.ErrLost)||(err==nil&&r!=nil&&r.ID!=d.TaskID){
 		b.settle(m,d,"uncertain","remote task lost; outcome unknown; no automatic replay");return
 	}
 	if err!=nil||r==nil{

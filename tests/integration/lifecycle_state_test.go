@@ -36,11 +36,11 @@ func TestRegistrationRefreshAndRemove(t *testing.T){
 	reg,err:=b.Register(ctx,"architect",s.URL);if err!=nil||reg.Reachability!="reachable"||reg.ObservedAt==nil{t.Fatalf("registration: %+v %v",reg,err)}
 	mode.Store(1)
 	h,err:=b.ProbeAgent(ctx,"architect");if err!=nil||h.Reachability!="reachable"||h.Busy{t.Fatalf("probe: %+v %v",h,err)}
-	got,err:=b.Agent("architect");if err!=nil||got.Card.Name!="original"{t.Fatal("probe changed card")}
-	refreshed,err:=b.Refresh(ctx,"architect");if err!=nil||refreshed.Card.Name!="updated"||refreshed.Endpoint!=reg.Endpoint||!refreshed.UpdatedAt.After(reg.UpdatedAt){t.Fatalf("refresh: %+v %v",refreshed,err)}
+	got,err:=b.Agent("architect");if err!=nil||got.Metadata.Name!="original"{t.Fatal("probe changed card")}
+	refreshed,err:=b.Refresh(ctx,"architect");if err!=nil||refreshed.Metadata.Name!="updated"||refreshed.Endpoint!=reg.Endpoint||!refreshed.UpdatedAt.After(reg.UpdatedAt){t.Fatalf("refresh: %+v %v",refreshed,err)}
 	mode.Store(2)
 	if _,err=b.Refresh(ctx,"architect");!errors.Is(err,core.ErrConflict){t.Fatalf("endpoint change: %v",err)}
-	got,err=b.Agent("architect");if err!=nil||got.Card.Name!="updated"||got.Endpoint!=reg.Endpoint||got.Reachability!="unreachable"||!got.UpdatedAt.Equal(refreshed.UpdatedAt){t.Fatalf("invalid card replaced valid snapshot: %+v %v",got,err)}
+	got,err=b.Agent("architect");if err!=nil||got.Metadata.Name!="updated"||got.Endpoint!=reg.Endpoint||got.Reachability!="unreachable"||!got.UpdatedAt.Equal(refreshed.UpdatedAt){t.Fatalf("invalid card replaced valid snapshot: %+v %v",got,err)}
 	mode.Store(3)
 	if h,err=b.ProbeAgent(ctx,"architect");err!=nil||h.Reachability!="unreachable"{t.Fatalf("offline probe: %+v %v",h,err)}
 	if agents,err:=b.Discover("testing","","");err!=nil||len(agents)!=1{t.Fatalf("offline discovery: %+v %v",agents,err)}

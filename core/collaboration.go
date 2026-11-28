@@ -38,7 +38,7 @@ func (b *Bus) submitCollection(ctx context.Context,kind,target,text,id,messageID
 	if err==nil{
 		if d.Kind!=kind||d.Caller!=callerID(ctx)||d.Target!=target||d.Text!=text||d.IngressMessageID!=messageID{b.mu.Unlock();return Delivery{},ErrConflict}
 	}else if errors.Is(err,ErrNotFound){
-		if e:=b.guardFollow("","",true);e!=nil{b.mu.Unlock();return Delivery{},e}
+		if e:=b.guardFollow("",binding{},true);e!=nil{b.mu.Unlock();return Delivery{},e}
 		collectionKind:="group"
 		if kind=="dispatch"{collectionKind="pool"}
 		c,e:=b.Collection(collectionKind,target)
@@ -145,16 +145,16 @@ func (b *Bus) activeCapacity(exclude string)(map[string]bool,error){
 	for _,id:=range ks{
 		if id==exclude{continue}
 		d,e:=b.rawDelivery(id);if e!=nil{return nil,e}
-		if d.State=="accepted"||d.State=="attempting"{active[b.adapter.CapacityKey(d.Endpoint)]=true}
+		if d.State=="accepted"||d.State=="attempting"{active[d.binding().key()]=true}
 	}
 	return active,nil
 }
 
-func (b *Bus) probe(ctx context.Context,cardURL,endpoint string)bool{
+func (b *Bus) probe(ctx context.Context,ref binding)bool{
 	probe,stop:=context.WithTimeout(ctx,5*time.Second)
 	defer stop()
-	resolved,err:=b.adapter.ResolveAgent(probe,cardURL)
-	return err==nil&&resolved.Target==endpoint
+	_,resolved,err:=b.resolve(probe,ref.protocol,ref.address)
+	return err==nil&&resolved.target==ref.target&&resolved.key()==ref.key()
 }
 
 // claimRecipient serializes capacity check and durable attempt intent only.
@@ -165,7 +165,7 @@ func (b *Bus) claimRecipient(ctx context.Context,d *Delivery,index int)(ready,bu
 	defer b.mu.Unlock()
 	if ctx.Err()!=nil{return false,false,ctx.Err()}
 	active,err:=b.activeCapacity(d.ID);if err!=nil{return false,false,err}
-	if active[b.adapter.CapacityKey(d.Endpoint)]{return false,true,nil}
+	if active[d.binding().key()]{return false,true,nil}
 	d.Attempts++
 	if err=b.save(d,"attempting","");err!=nil{return false,false,err}
 	if d.Kind=="dispatch"{b.poolCursor[d.Target]=(index+1)%len(d.Members)}
@@ -180,8 +180,8 @@ func (b *Bus) prepareRecipient(ctx context.Context,d *Delivery)(ready,busy bool,
 	b.mu.Unlock()
 	if err!=nil{return false,false,err}
 	if d.Kind!="dispatch"{
-		if active[b.adapter.CapacityKey(d.Endpoint)]{return false,true,nil}
-		if !b.probe(ctx,d.CardURL,d.Endpoint){return false,false,nil}
+		if active[d.binding().key()]{return false,true,nil}
+		if !b.probe(ctx,d.binding()){return false,false,nil}
 		return b.claimRecipient(ctx,d,0)
 	}
 	if len(d.Members)==0{return false,false,nil}
@@ -191,12 +191,11 @@ func (b *Bus) prepareRecipient(ctx context.Context,d *Delivery)(ready,busy bool,
 		member:=d.Members[index]
 		a,e:=b.Agent(member)
 		if errors.Is(e,ErrNotFound){continue};if e!=nil{return false,false,e}
-		if active[b.adapter.CapacityKey(a.Endpoint)]{busy=true;continue}
-		if !b.probe(ctx,a.CardURL,a.Endpoint){continue}
+		if active[a.binding().key()]{busy=true;continue}
+		if !b.probe(ctx,a.binding()){continue}
 		candidate:=*d
 		candidate.AssignedAgent=member
-		candidate.Endpoint=a.Endpoint
-		candidate.CardURL=a.CardURL
+		candidate.bind(a.binding())
 		ok,occupied,e:=b.claimRecipient(ctx,&candidate,index)
 		if e!=nil{return false,false,e}
 		if ok{*d=candidate;return true,false,nil}

@@ -10,27 +10,33 @@ import (
 	"time"
 
 	"github.com/nats-io/nats.go"
-	"github.com/a2aproject/a2a-go/v2/a2a"
+	"github.com/tbrandenburg/agentiplex/internal/adapters/execution"
 	cat "github.com/tbrandenburg/agentiplex/internal/catalog"
 )
 
-// resolveCard is the compatibility boundary for the existing A2A registry API.
-// Discovery metadata becomes independent of native cards when another adapter
-// is registered; do not fabricate A2A cards for session-based agents.
-func (b *Bus) resolveCard(ctx context.Context, address string) (*a2a.AgentCard,string,string,error) {
-	info,err:=b.adapter.ResolveAgent(ctx,address)
-	if err!=nil{return nil,"","",err}
-	var card a2a.AgentCard
-	if err=json.Unmarshal(info.Metadata,&card);err!=nil{return nil,"","",err}
-	return &card,info.Address,info.Target,nil
+// resolve validates the adapter's opaque target and capacity boundary.
+func (b *Bus) resolve(ctx context.Context, protocol,address string) (execution.AgentInfo,binding,error) {
+	protocol=protocolOf(protocol)
+	a:=b.adapters[protocol]
+	if a==nil{return execution.AgentInfo{},binding{},fmt.Errorf("%w: unsupported execution protocol %q",ErrInvalid,protocol)}
+	info,err:=a.ResolveAgent(ctx,address)
+	if err!=nil{return execution.AgentInfo{},binding{},err}
+	key:=a.CapacityKey(info.Target)
+	if info.Address==""||info.Target==""||key==""{return execution.AgentInfo{},binding{},fmt.Errorf("%w: incomplete execution binding",ErrInvalid)}
+	return info,binding{protocol,info.Address,info.Target,key},nil
 }
 
+// Register retains the existing A2A registration entry point.
 func(b *Bus) Register(ctx context.Context,id,url string)(Agent,error){
+	return b.register(ctx,id,"a2a",url)
+}
+
+func(b *Bus) register(ctx context.Context,id,protocol,address string)(Agent,error){
 	if !validID.MatchString(id){return Agent{},fmt.Errorf("%w: invalid agent ID",ErrInvalid)}
-	card,cardURL,endpoint,err:=b.resolveCard(ctx,url)
-	if err!=nil{return Agent{},fmt.Errorf("%w: card resolution or validation failed: %v",ErrInvalid,err)}
+	info,ref,err:=b.resolve(ctx,protocol,address)
+	if err!=nil{return Agent{},fmt.Errorf("%w: agent resolution or validation failed: %v",ErrInvalid,err)}
 	now:=time.Now().UTC()
-	a:=Agent{ID:id,CardURL:cardURL,Endpoint:endpoint,Card:card,UpdatedAt:now,Reachability:"reachable",ObservedAt:&now}
+	a:=Agent{ID:id,Protocol:ref.protocol,CardURL:ref.address,Endpoint:ref.target,Capacity:ref.capacity,Metadata:&info.Metadata,Card:info.Native,UpdatedAt:now,Reachability:"reachable",ObservedAt:&now}
 	raw,err:=json.Marshal(a);if err!=nil{return Agent{},err}
 	b.mu.Lock();defer b.mu.Unlock()
 	_,err=b.store.Registry.Create(id,raw)
@@ -43,6 +49,7 @@ func(b *Bus) Register(ctx context.Context,id,url string)(Agent,error){
 func(b *Bus) Agent(id string)(Agent,error){
 	if !validID.MatchString(id){return Agent{},ErrInvalid}
 	a,_,err:=read[Agent](b.store.Registry,id)
+	if err==nil{err=a.loadMetadata()}
 	if a.Reachability==""{a.Reachability="unknown"}
 	return a,err
 }
@@ -62,7 +69,7 @@ func(b *Bus) Discover(skill,tag,group string)([]Agent,error){
 		if err!=nil{return nil,err}
 		if skill!=""||tag!=""{
 			found:=false
-			for _,s:=range a.Card.Skills{
+			for _,s:=range a.Metadata.Skills{
 				if skill!=""&&!strings.EqualFold(s.ID,skill)&&!strings.EqualFold(s.Name,skill){continue}
 				if tag!=""{
 					ok:=false;for _,t:=range s.Tags{if strings.EqualFold(t,tag){ok=true;break}}
@@ -81,9 +88,10 @@ func(b *Bus) Catalog()([]byte,error){
 	agents,err:=b.Agents("","");if err!=nil{return nil,err}
 	entries:=make([]cat.Entry,0,len(agents))
 	for _,a:=range agents{
+		if protocolOf(a.Protocol)!="a2a"||len(a.Card)==0{continue}
 		tags:=[]string{};seen:=map[string]bool{}
-		for _,s:=range a.Card.Skills{for _,t:=range s.Tags{if !seen[t]{seen[t]=true;tags=append(tags,t)}}}
-		entries=append(entries,cat.Entry{ID:a.ID,Name:a.Card.Name,Description:a.Card.Description,URL:a.CardURL,UpdatedAt:a.UpdatedAt.Format(time.RFC3339),Tags:tags})
+		for _,s:=range a.Metadata.Skills{for _,t:=range s.Tags{if !seen[t]{seen[t]=true;tags=append(tags,t)}}}
+		entries=append(entries,cat.Entry{ID:a.ID,Name:a.Metadata.Name,Description:a.Metadata.Description,URL:a.CardURL,UpdatedAt:a.UpdatedAt.Format(time.RFC3339),Tags:tags})
 	}
 	return cat.Build(b.cfg.Namespace,entries)
 }
