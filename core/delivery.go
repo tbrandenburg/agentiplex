@@ -5,7 +5,7 @@ import (
 	"sort"
 	"time"
 
-	"github.com/a2aproject/a2a-go/v2/a2a"
+	"github.com/tbrandenburg/agentiplex/internal/adapters/execution"
 )
 
 // terminalState classifies individual deliveries, including outcomes requiring
@@ -37,6 +37,8 @@ type Delivery struct {
 	IngressMessageID string `json:"ingressMessageId,omitempty"`
 	Target string `json:"target"`
 	Text string `json:"text"`
+	Protocol string `json:"protocol,omitempty"`
+	Capacity string `json:"capacityKey,omitempty"`
 	Endpoint string `json:"endpoint"`
 	CardURL string `json:"cardUrl"`
 	State string `json:"state"`
@@ -44,11 +46,30 @@ type Delivery struct {
 	Polls int `json:"polls"` // cumulative status lookup attempts, never a lifetime budget
 	PollFailures int `json:"pollFailures,omitempty"` // consecutive failed lookups
 	LastObservedAt *time.Time `json:"lastObservedAt,omitempty"` // last valid downstream task snapshot
-	TaskID a2a.TaskID `json:"taskId,omitempty"`
+	TaskID string `json:"taskId,omitempty"`
 	ContextID string `json:"contextId,omitempty"`
 	Result json.RawMessage `json:"result,omitempty"`
 	Detail string `json:"detail,omitempty"`
 	UpdatedAt time.Time `json:"updatedAt"`
+}
+
+// applyExecution preserves the current public delivery representation. The
+// worker itself consumes only protocol-neutral snapshots.
+func (d *Delivery) applyExecution(r *execution.Result) {
+	if r.ID != "" {
+		d.TaskID = r.ID
+	}
+	if r.Observed {
+		d.PollFailures = 0
+		now := time.Now().UTC()
+		d.LastObservedAt = &now
+	}
+	if r.ContextID != "" || r.Observed || r.State == "completed" {
+		d.ContextID = r.ContextID
+	}
+	if r.Native != nil || r.Observed || r.State == "completed" {
+		d.Result = r.Native
+	}
 }
 
 type ChildDelivery struct {

@@ -66,7 +66,7 @@ func(b *Bus) rejectSelfAsk(ctx context.Context,target string)error{
 	if caller==""{return nil}
 	if target==caller{return ErrSelfAsk}
 	t,err:=b.Agent(target);if err!=nil{return nil}
-	if me,err:=b.Agent(caller);err==nil&&me.Endpoint==t.Endpoint{return ErrSelfAsk}
+	if me,err:=b.Agent(caller);err==nil&&me.binding().key()==t.binding().key(){return ErrSelfAsk}
 	return nil
 }
 

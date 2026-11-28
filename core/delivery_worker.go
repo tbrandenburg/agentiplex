@@ -2,14 +2,13 @@ package core
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"log/slog"
 	"sort"
 	"sync"
 	"time"
 
-	"github.com/a2aproject/a2a-go/v2/a2a"
+	"github.com/tbrandenburg/agentiplex/internal/adapters/execution"
 	"github.com/nats-io/nats.go"
 )
 
@@ -25,7 +24,7 @@ func (b *Bus) workSubscriptions() []*nats.Subscription {
 }
 
 func(b *Bus) work(ctx context.Context){
-	// One fair-ish fetch loop, bounded concurrent HTTP operations. Reserve a
+	// One fair-ish fetch loop, bounded concurrent adapter operations. Reserve a
 	// slot before fetching so no unleased work waits in a local queue.
 	slots:=make(chan struct{},b.cfg.Workers)
 	var running sync.WaitGroup
@@ -63,7 +62,7 @@ func(b *Bus) work(ctx context.Context){
 	}
 }
 
-// processWithLease renews the broker lease during long A2A calls. The
+// processWithLease renews the broker lease during long adapter calls. The
 // persisted delivery state remains authoritative if the process dies.
 func(b *Bus) processWithLease(ctx context.Context,m *nats.Msg){
 	done:=make(chan struct{})
@@ -145,35 +144,24 @@ func(b *Bus) process(ctx context.Context,m *nats.Msg){
 	// prepareRecipient has already atomically checked capacity and persisted
 	// attempting under mu. Never send before durable attempt intent.
 	call,cancel:=context.WithTimeout(ctx,b.cfg.Timeout)
-	result,err:=b.adapter.Send(call,d.Endpoint,d.ID,d.Text);cancel()
-	if err!=nil{b.settle(m,&d,"uncertain","A2A send outcome unknown; no automatic replay");return}
-	switch r:=result.(type){
-	case *a2a.Message:
-		if r==nil{b.settle(m,&d,"uncertain","empty A2A message");return}
-		d.ContextID=r.ContextID
-		d.Result,_=json.Marshal(r)
-		b.settle(m,&d,"completed","")
-	case *a2a.Task:
-		b.recordTask(m,&d,r)
-	default:
-		b.settle(m,&d,"uncertain","unsupported A2A response")
-	}
+	a:=b.adapters[protocolOf(d.Protocol)]
+	if a==nil{cancel();b.settle(m,&d,"uncertain","execution adapter unavailable after attempt intent");return}
+	result,err:=a.Submit(call,execution.Request{Target:d.Endpoint,ID:d.ID,Text:d.Text});cancel()
+	if err!=nil{b.settle(m,&d,"uncertain","send outcome unknown; no automatic replay");return}
+	if result==nil{b.settle(m,&d,"uncertain","empty execution response");return}
+	b.recordExecution(m,&d,result)
 }
 
-func(b *Bus) recordTask(m *nats.Msg,d *Delivery,t *a2a.Task){
-	if t==nil||t.ID==""{b.settle(m,d,"uncertain","missing downstream task ID");return}
-	d.TaskID=t.ID;d.ContextID=t.ContextID
-	d.PollFailures=0
-	now:=time.Now().UTC();d.LastObservedAt=&now
-	d.Result,_=json.Marshal(t)
-	switch t.Status.State{
-	case a2a.TaskStateCompleted:b.settle(m,d,"completed","")
-	case a2a.TaskStateFailed,a2a.TaskStateCanceled,a2a.TaskStateRejected:b.settle(m,d,"failed",string(t.Status.State))
-	case a2a.TaskStateInputRequired:b.settle(m,d,"input-required","operator action required at target")
-	case a2a.TaskStateAuthRequired:b.settle(m,d,"auth-required","target authentication required")
-	case a2a.TaskStateSubmitted,a2a.TaskStateWorking:
-		b.laterAfter(m,d,"accepted","downstream task active",b.cfg.pollDelay(0))
-	default:b.settle(m,d,"uncertain","unknown downstream task state")
+func(b *Bus) recordExecution(m *nats.Msg,d *Delivery,r *execution.Result){
+	if r.State=="accepted" && r.ID==""{b.settle(m,d,"uncertain","missing execution ID");return}
+	d.applyExecution(r)
+	switch {
+	case r.State=="accepted":
+		b.laterAfter(m,d,"accepted",r.Detail,b.cfg.pollDelay(0))
+	case terminalState(r.State):
+		b.settle(m,d,r.State,r.Detail)
+	default:
+		b.settle(m,d,"uncertain","invalid execution state or missing execution ID")
 	}
 }
 
@@ -181,21 +169,26 @@ func(b *Bus) poll(ctx context.Context,m *nats.Msg,d *Delivery){
 	if ctx.Err()!=nil{_ = m.Nak();return}
 	// Each lookup has a transport deadline; accepted execution does not.
 	call,cancel:=context.WithTimeout(ctx,b.cfg.Timeout)
-	t,err:=b.adapter.Task(call,d.Endpoint,d.TaskID);cancel()
+	var r *execution.Result
+	var err error
+	if a:=b.adapters[protocolOf(d.Protocol)];a!=nil{
+		r,err=a.Observe(call,execution.Ref{Target:d.Endpoint,ID:d.TaskID})
+	}else{err=errors.New("execution adapter unavailable")}
+	cancel()
 	if ctx.Err()!=nil{_ = m.Nak();return}
 	d.Polls++
-	if errors.Is(err,a2a.ErrTaskNotFound)||(err==nil&&t!=nil&&t.ID!=d.TaskID){
+	if errors.Is(err,execution.ErrLost)||(err==nil&&r!=nil&&r.ID!=d.TaskID){
 		b.settle(m,d,"uncertain","remote task lost; outcome unknown; no automatic replay");return
 	}
-	if err!=nil||t==nil{
+	if err!=nil||r==nil{
 		// Never discard the known task handle or release its endpoint merely
 		// because observation failed. Retain the last valid snapshot, and
-		// retry only GetTask (never SendMessage or pool reassignment).
+		// retry only observation (never submit or reassign a pool recipient).
 		if d.PollFailures<63{d.PollFailures++}
 		detail:="task status unavailable; monitoring continues"
 		if err==nil{detail="task status invalid; monitoring continues"}
 		b.laterAfter(m,d,"accepted",detail,b.cfg.pollDelay(d.PollFailures))
 		return
 	}
-	b.recordTask(m,d,t)
+	b.recordExecution(m,d,r)
 }

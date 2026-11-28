@@ -34,7 +34,7 @@ func TestStaticRegistryStartupSemantics(t *testing.T){
 
 	if err:=bus.ApplyRegistry(ctx,reg);err!=nil{t.Fatal(err)}
 	ag,_:=bus.Agents("","")
-	if len(ag)!=2||ag[0].Card.Name!="architect"{t.Fatalf("agents: %+v",ag)}
+	if len(ag)!=2||ag[0].Metadata.Name!="architect"{t.Fatalf("agents: %+v",ag)}
 	if g,err:=bus.Collection("group","team");err!=nil||!slices.Equal(g.Members,[]string{"alpha","beta"}){t.Fatalf("group: %+v %v",g,err)}
 	if p,err:=bus.Collection("pool","rev");err!=nil||!slices.Equal(p.Members,[]string{"alpha","beta"}){t.Fatalf("pool: %+v %v",p,err)}
 	old,err:=bus.Broadcast(ctx,"team","hello","k1");if err!=nil{t.Fatal(err)}
@@ -52,7 +52,7 @@ func TestStaticRegistryStartupSemantics(t *testing.T){
 	bus.Close();a.stop()
 	bus=open(t,cfg)
 	if err=bus.ApplyRegistry(ctx,reg);err!=nil{t.Fatalf("offline existing agent: %v",err)}
-	if got,err:=bus.Agent("alpha");err!=nil||got.Card.Name!="architect"{t.Fatalf("snapshot lost: %+v %v",got,err)}
+	if got,err:=bus.Agent("alpha");err!=nil||got.Metadata.Name!="architect"{t.Fatalf("snapshot lost: %+v %v",got,err)}
 
 	// Queued work for the offline agent survives restart and runs once on return.
 	q,err:=bus.Send(ctx,"alpha","queued while offline","kq");if err!=nil{t.Fatal(err)}

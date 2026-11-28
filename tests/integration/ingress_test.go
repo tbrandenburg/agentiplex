@@ -282,7 +282,7 @@ func testAcceptedTaskSurvivesRestart(t *testing.T,pool bool) {
 	if pool{req.Message.Parts=a2a.ContentParts{a2a.NewDataPart(map[string]any{"operation":"dispatch","target":"testers","text":"verify requirement"})}}
 	task := nativeSend(t, c, req)
 	accepted := wait(t, b, string(task.ID), "accepted")
-	if accepted.TaskID == "" || accepted.TaskID == task.ID || calls.Load() != 1 {
+	if accepted.TaskID == "" || accepted.TaskID == string(task.ID) || calls.Load() != 1 {
 		t.Fatalf("invalid downstream correlation: %+v, calls %d", accepted, calls.Load())
 	}
 	if pool && accepted.AssignedAgent!="tester"{t.Fatalf("wrong initial assignment: %+v",accepted)}

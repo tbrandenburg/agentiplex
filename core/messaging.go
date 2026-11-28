@@ -44,8 +44,9 @@ func(b *Bus) sendChild(ctx context.Context,target,text,id,ingressMessageID,paren
 	}
 	if !errors.Is(err,ErrNotFound){return Delivery{},err}
 	a,err:=b.Agent(target);if err!=nil{return Delivery{},err}
-	if err=b.guardFollow(target,a.Endpoint,false);err!=nil{return Delivery{},err}
-	d:=Delivery{ID:id,Caller:caller,ParentID:parent,IngressMessageID:ingressMessageID,Target:target,Text:text,Endpoint:a.Endpoint,CardURL:a.CardURL,State:"preparing",UpdatedAt:time.Now().UTC()}
+	if err=b.guardFollow(target,a.binding(),false);err!=nil{return Delivery{},err}
+	d:=Delivery{ID:id,Caller:caller,ParentID:parent,IngressMessageID:ingressMessageID,Target:target,Text:text,State:"preparing",UpdatedAt:time.Now().UTC()}
+	d.bind(a.binding())
 	raw,err:=json.Marshal(d);if err!=nil{return Delivery{},err}
 	if _,err=b.store.Deliveries.Create(id,raw);err!=nil{return Delivery{},err}
 	err=b.publish(ctx,&d)

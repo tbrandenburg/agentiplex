@@ -93,7 +93,7 @@ func TestFoundationDirectOfflineAndRestart(t *testing.T){
 	a:=&agentService{};a.start(t,false);defer a.stop()
 	ctx:=context.Background()
 	reg,err:=b.Register(ctx,"architect",a.URL());if err!=nil{t.Fatal(err)}
-	if reg.Card.Name!="architect"{t.Fatalf("wrong card: %+v",reg.Card)}
+	if reg.Metadata.Name!="architect"{t.Fatalf("wrong card: %+v",reg.Card)}
 	if _,err=b.Register(ctx,"architect",a.URL());!errors.Is(err,core.ErrConflict){t.Fatalf("duplicate: %v",err)}
 	if _,err=b.Register(ctx,"invalid!",a.URL());!errors.Is(err,core.ErrInvalid){t.Fatalf("invalid ID: %v",err)}
 	bad:=httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){_,_=io.WriteString(w,"{}")}))

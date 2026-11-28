@@ -21,16 +21,16 @@ type AgentHealth struct {
 // from the local delivery capacity reservation. Neither proves availability.
 func (b *Bus) AgentHealths() ([]AgentHealth,error){
 	agents,err:=b.Agents("","");if err!=nil{return nil,err}
-	active,err:=b.activeEndpoints("");if err!=nil{return nil,err}
+	active,err:=b.activeCapacity("");if err!=nil{return nil,err}
 	out:=make([]AgentHealth,0,len(agents))
-	for _,a:=range agents{out=append(out,AgentHealth{ID:a.ID,Reachability:a.Reachability,ObservedAt:a.ObservedAt,Busy:active[a.Endpoint]})}
+	for _,a:=range agents{out=append(out,AgentHealth{ID:a.ID,Reachability:a.Reachability,ObservedAt:a.ObservedAt,Busy:active[a.binding().key()]})}
 	return out,nil
 }
 
 func (b *Bus) AgentHealth(id string)(AgentHealth,error){
 	a,err:=b.Agent(id);if err!=nil{return AgentHealth{},err}
-	active,err:=b.activeEndpoints("");if err!=nil{return AgentHealth{},err}
-	return AgentHealth{ID:id,Reachability:a.Reachability,ObservedAt:a.ObservedAt,Busy:active[a.Endpoint]},nil
+	active,err:=b.activeCapacity("");if err!=nil{return AgentHealth{},err}
+	return AgentHealth{ID:id,Reachability:a.Reachability,ObservedAt:a.ObservedAt,Busy:active[a.binding().key()]},nil
 }
 
 // Refresh updates only the card snapshot for the same registered endpoint.
@@ -54,16 +54,16 @@ func (b *Bus) observe(ctx context.Context,id string,refresh bool)(Agent,bool,err
 	a,rev,err:=read[Agent](b.store.Registry,id);if err!=nil{return Agent{},false,err}
 	probe,cancel:=context.WithTimeout(ctx,5*time.Second)
 	defer cancel()
-	card,url,endpoint,probeErr:=b.adapter.Resolve(probe,a.CardURL)
+	info,ref,probeErr:=b.resolve(probe,a.Protocol,a.CardURL)
 	if ctx.Err()!=nil{return Agent{},false,ctx.Err()}
-	ok:=probeErr==nil&&url==a.CardURL&&endpoint==a.Endpoint
+	ok:=probeErr==nil&&ref.same(a.binding())
 	old:=a.Reachability
 	now:=time.Now().UTC()
 	a.ObservedAt=&now
 	a.Reachability="unreachable"
 	if ok{
 		a.Reachability="reachable"
-		if refresh{a.Card=card;a.UpdatedAt=now}
+		if refresh{if ref.protocol=="a2a"{a.Card=info.Native};a.Metadata=&info.Metadata;a.UpdatedAt=now}
 	}
 	raw,err:=json.Marshal(a);if err!=nil{return Agent{},false,err}
 	b.mu.Lock()

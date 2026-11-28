@@ -66,7 +66,8 @@ func (b *Bus) SendUntilDone(ctx context.Context,target,text,key string,o FollowO
  }
  a,err:=b.Agent(target);if err!=nil{return Delivery{},err}
  now:=time.Now().UTC()
- d:=Delivery{ID:id,Kind:"until-done",Caller:callerID(ctx),Target:target,Text:text,Endpoint:a.Endpoint,CardURL:a.CardURL,State:"continuing",UpdatedAt:now,Follow:&FollowThrough{Options:o,StartedAt:now,Deadline:now.Add(time.Duration(o.TimeoutSeconds)*time.Second),Turns:[]string{}}}
+ d:=Delivery{ID:id,Kind:"until-done",Caller:callerID(ctx),Target:target,Text:text,State:"continuing",UpdatedAt:now,Follow:&FollowThrough{Options:o,StartedAt:now,Deadline:now.Add(time.Duration(o.TimeoutSeconds)*time.Second),Turns:[]string{}}}
+ d.bind(a.binding())
  raw,err:=json.Marshal(d);if err!=nil{return Delivery{},err}
  if _,err=b.store.Deliveries.Create(id,raw);err!=nil{return Delivery{},err}
  b.followID=id
@@ -83,10 +84,10 @@ func (b *Bus) wakeFollow() {
 // (including endpoint aliases) and collection fanout are not supported while
 // a dedicated follow-through request is open. Other direct worker calls use
 // the normal durable path.
-func (b *Bus) guardFollow(target,endpoint string,collection bool)error {
+func (b *Bus) guardFollow(target string,ref binding,collection bool)error {
  if b.followID==""{return nil}
  d,err:=b.rawDelivery(b.followID);if err!=nil{return err}
- if d.State=="continuing" && (collection || d.Target==target || d.Endpoint==endpoint) {
+ if d.State=="continuing" && (collection || d.Target==target || d.binding().key()==ref.key()) {
   return fmt.Errorf("%w: active until-done request reserves coordinator and dedicated scope",ErrConflict)
  }
  return nil
@@ -197,7 +198,7 @@ func (b *Bus) advanceFollow(ctx context.Context,d *Delivery,now time.Time,reason
  if f==nil{return ErrInvalid}
  if !now.Before(f.Deadline){return b.save(d,"input-required","continuation deadline exhausted; inspect existing work")}
  a,err:=b.Agent(d.Target)
- if errors.Is(err,ErrNotFound)||(err==nil&&(a.Endpoint!=d.Endpoint||a.CardURL!=d.CardURL)){return b.save(d,"input-required","coordinator registration changed")}
+ if errors.Is(err,ErrNotFound)||(err==nil&&!a.binding().same(d.binding())){return b.save(d,"input-required","coordinator registration changed")}
  if err!=nil{return err}
  var last Delivery
  if n:=len(f.Turns);n>0 {
@@ -230,7 +231,7 @@ func (b *Bus) advanceFollow(ctx context.Context,d *Delivery,now time.Time,reason
   if pendingState(v.State){pending=true;continue}
   if v.State=="uncertain"{return b.save(d,"input-required","uncertain delivery in dedicated scope: "+id)}
   if v.UpdatedAt.Before(f.StartedAt){continue}
-  if v.Target==d.Target||v.Endpoint==d.Endpoint{return b.save(d,"input-required","unexpected coordinator activation: "+id)}
+  if v.Target==d.Target||v.binding().key()==d.binding().key(){return b.save(d,"input-required","unexpected coordinator activation: "+id)}
   if v.State!="completed"{return b.save(d,"input-required","unresolved delivery in dedicated scope: "+id)}
  }
  if pending{return nil}
@@ -256,7 +257,8 @@ func (b *Bus) advanceFollow(ctx context.Context,d *Delivery,now time.Time,reason
 func (b *Bus) admitFollowTurn(ctx context.Context,d *Delivery,n int)error {
  id:=d.Follow.Turns[n-1]
  text:=fmt.Sprintf("Agentiplex until-done request %s; activation %s; turn %d (%s). This is a continuation of the SAME objective, not permission to replay completed or uncertain work. Read persisted progress before acting. When the objective is fulfilled or blocked, call agentiplex_resolve_request with requestId, activationId, outcome (done or blocked), and result; otherwise return after a bounded turn. Do not schedule yourself.\n\nOriginal objective:\n%s",d.ID,id,n,d.Follow.TurnReason,d.Text)
- child:=Delivery{ID:id,ParentID:d.ID,Caller:d.Caller,Target:d.Target,Text:text,Endpoint:d.Endpoint,CardURL:d.CardURL,State:"preparing",UpdatedAt:time.Now().UTC()}
+ child:=Delivery{ID:id,ParentID:d.ID,Caller:d.Caller,Target:d.Target,Text:text,State:"preparing",UpdatedAt:time.Now().UTC()}
+ child.bind(d.binding())
  raw,err:=json.Marshal(child);if err!=nil{return err}
  if _,err=b.store.Deliveries.Create(id,raw);err!=nil{return err}
  return b.publish(ctx,&child)
