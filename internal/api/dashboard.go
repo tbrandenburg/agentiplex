@@ -24,7 +24,7 @@ func mountDashboardData(mux *http.ServeMux,b *core.Bus){
 		a:=[]map[string]any{}
 		for _,agent:=range agents{
 			kind:="External agent";skills:=[]string{}
-			for _,s:=range agent.Card.Skills{skills=append(skills,s.Name);for _,t:=range s.Tags{if t=="simulated"{kind="Simulated fixture"}}}
+			for _,s:=range agent.Metadata.Skills{skills=append(skills,s.Name);for _,t:=range s.Tags{if t=="simulated"{kind="Simulated fixture"}}}
 			a=append(a,map[string]any{"id":agent.ID,"kind":kind,"skills":strings.Join(skills,", "),"endpoint":agent.Endpoint,"reachability":agent.Reachability,"observedAt":agent.ObservedAt,"busy":healthByID[agent.ID].Busy})
 		}
 		c:=[]map[string]any{}
