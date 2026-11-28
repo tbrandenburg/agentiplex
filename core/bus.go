@@ -8,6 +8,7 @@ import (
 	"sync"
 
 	adapter "github.com/tbrandenburg/agentiplex/internal/adapters/a2a"
+	"github.com/tbrandenburg/agentiplex/internal/adapters/execution"
 	store "github.com/tbrandenburg/agentiplex/internal/nats"
 	"github.com/nats-io/nats.go"
 )
@@ -15,7 +16,7 @@ import (
 type Bus struct {
 	cfg Config
 	store *store.Store
-	adapter *adapter.Client
+	adapter execution.Adapter
 	mu sync.Mutex // Single-daemon admission and delivery state transitions.
 	ctx context.Context
 	cancel context.CancelFunc

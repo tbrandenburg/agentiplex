@@ -10,12 +10,24 @@ import (
 	"time"
 
 	"github.com/nats-io/nats.go"
+	"github.com/a2aproject/a2a-go/v2/a2a"
 	cat "github.com/tbrandenburg/agentiplex/internal/catalog"
 )
 
+// resolveCard is the compatibility boundary for the existing A2A registry API.
+// Discovery metadata becomes independent of native cards when another adapter
+// is registered; do not fabricate A2A cards for session-based agents.
+func (b *Bus) resolveCard(ctx context.Context, address string) (*a2a.AgentCard,string,string,error) {
+	info,err:=b.adapter.ResolveAgent(ctx,address)
+	if err!=nil{return nil,"","",err}
+	var card a2a.AgentCard
+	if err=json.Unmarshal(info.Metadata,&card);err!=nil{return nil,"","",err}
+	return &card,info.Address,info.Target,nil
+}
+
 func(b *Bus) Register(ctx context.Context,id,url string)(Agent,error){
 	if !validID.MatchString(id){return Agent{},fmt.Errorf("%w: invalid agent ID",ErrInvalid)}
-	card,cardURL,endpoint,err:=b.adapter.Resolve(ctx,url)
+	card,cardURL,endpoint,err:=b.resolveCard(ctx,url)
 	if err!=nil{return Agent{},fmt.Errorf("%w: card resolution or validation failed: %v",ErrInvalid,err)}
 	now:=time.Now().UTC()
 	a:=Agent{ID:id,CardURL:cardURL,Endpoint:endpoint,Card:card,UpdatedAt:now,Reachability:"reachable",ObservedAt:&now}

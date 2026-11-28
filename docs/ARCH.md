@@ -54,6 +54,8 @@ Agentiplex is both an A2A server (ingress) and client (egress). Each A2A interac
 | Admin API / CLI | Explicit operator commands and queries | net/http, Cobra, Viper |
 | Observability | Correlation, structured logs, event feed, optional dashboard | log/slog, SSE, embed; Prometheus/OTel as needed |
 
+Outbound delivery consumes a narrow execution interface (resolve, capacity key, submit and observe). A2A remains the only registered implementation in this step. The adapter normalizes native execution states and preserves the native result. Endpoint reservations remain unchanged; later ACP sessions and AHP chats may use different capacity keys. The durable delivery record and conservative ambiguous-outcome policy remain owned by the core. No new runtime or plugin manager is introduced.
+
 Keep domain types small. Use SDK types at protocol boundaries; preserve native A2A messages rather than lossy text-only conversion. Avoid duplicating SDK protocol models. Use narrow interfaces only for genuine boundaries/test seams. No speculative plugin system.
 
 ## 4. Registry and catalog

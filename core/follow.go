@@ -86,7 +86,7 @@ func (b *Bus) wakeFollow() {
 func (b *Bus) guardFollow(target,endpoint string,collection bool)error {
  if b.followID==""{return nil}
  d,err:=b.rawDelivery(b.followID);if err!=nil{return err}
- if d.State=="continuing" && (collection || d.Target==target || d.Endpoint==endpoint) {
+ if d.State=="continuing" && (collection || d.Target==target || b.adapter.CapacityKey(d.Endpoint)==b.adapter.CapacityKey(endpoint)) {
   return fmt.Errorf("%w: active until-done request reserves coordinator and dedicated scope",ErrConflict)
  }
  return nil
@@ -230,7 +230,7 @@ func (b *Bus) advanceFollow(ctx context.Context,d *Delivery,now time.Time,reason
   if pendingState(v.State){pending=true;continue}
   if v.State=="uncertain"{return b.save(d,"input-required","uncertain delivery in dedicated scope: "+id)}
   if v.UpdatedAt.Before(f.StartedAt){continue}
-  if v.Target==d.Target||v.Endpoint==d.Endpoint{return b.save(d,"input-required","unexpected coordinator activation: "+id)}
+  if v.Target==d.Target||b.adapter.CapacityKey(v.Endpoint)==b.adapter.CapacityKey(d.Endpoint){return b.save(d,"input-required","unexpected coordinator activation: "+id)}
   if v.State!="completed"{return b.save(d,"input-required","unresolved delivery in dedicated scope: "+id)}
  }
  if pending{return nil}

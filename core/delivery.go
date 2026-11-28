@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/a2aproject/a2a-go/v2/a2a"
+	"github.com/tbrandenburg/agentiplex/internal/adapters/execution"
 )
 
 // terminalState classifies individual deliveries, including outcomes requiring
@@ -49,6 +50,21 @@ type Delivery struct {
 	Result json.RawMessage `json:"result,omitempty"`
 	Detail string `json:"detail,omitempty"`
 	UpdatedAt time.Time `json:"updatedAt"`
+}
+
+// applyExecution preserves the current public delivery representation. The
+// worker itself consumes only protocol-neutral snapshots.
+func (d *Delivery) applyExecution(r *execution.Result) {
+	if r.Observed {
+		d.TaskID = a2a.TaskID(r.ID)
+		d.PollFailures = 0
+		now := time.Now().UTC()
+		d.LastObservedAt = &now
+	}
+	if r.Observed || r.State == "completed" {
+		d.ContextID = r.ContextID
+		d.Result = r.Native
+	}
 }
 
 type ChildDelivery struct {

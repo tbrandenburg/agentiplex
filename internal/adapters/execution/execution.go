@@ -1,0 +1,54 @@
+// Package execution defines the outbound execution boundary used by the
+// collaboration core. Protocol clients own interpretation of native responses.
+package execution
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+)
+
+// ErrLost means an accepted execution can no longer be identified. It is not
+// permission to submit it again.
+var ErrLost = errors.New("execution lost")
+
+// AgentInfo is a resolved registration. Metadata is the native protocol
+// document, retained for the existing public A2A card representation.
+type AgentInfo struct {
+	Address  string
+	Target   string
+	Metadata json.RawMessage
+}
+
+type Request struct {
+	Target string
+	ID     string
+	Text   string
+}
+
+type Ref struct {
+	Target string
+	ID     string
+}
+
+// Result is a normalized execution snapshot. ID is an opaque execution
+// reference; ContextID is optional conversation correlation. The native
+// response is retained unchanged for callers.
+type Result struct {
+	ID        string
+	ContextID string
+	State     string
+	Detail    string
+	Native    json.RawMessage
+	Observed  bool
+}
+
+// Adapter is the minimal outbound boundary. Submit must not wait for an
+// accepted long-running execution to finish. Observe must never start work.
+// A nil observation or transient error is not proof that execution stopped.
+type Adapter interface {
+	ResolveAgent(context.Context, string) (AgentInfo, error)
+	CapacityKey(target string) string
+	Submit(context.Context, Request) (*Result, error)
+	Observe(context.Context, Ref) (*Result, error)
+}

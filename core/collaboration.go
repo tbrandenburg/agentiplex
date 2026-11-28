@@ -136,16 +136,16 @@ func (b *Bus) broadcastView(d Delivery)(Delivery,error){
 	return d,nil
 }
 
-// activeEndpoints protects capacity across the independent direct/pool queues.
+// activeCapacity protects capacity across the independent direct/pool queues.
 // Persisted attempting and accepted records reserve capacity across restart.
 // New reservations are checked and persisted atomically under b.mu.
-func (b *Bus) activeEndpoints(exclude string)(map[string]bool,error){
+func (b *Bus) activeCapacity(exclude string)(map[string]bool,error){
 	active:=map[string]bool{}
 	ks,err:=keys(b.store.Deliveries);if err!=nil{return nil,err}
 	for _,id:=range ks{
 		if id==exclude{continue}
 		d,e:=b.rawDelivery(id);if e!=nil{return nil,e}
-		if d.State=="accepted"||d.State=="attempting"{active[d.Endpoint]=true}
+		if d.State=="accepted"||d.State=="attempting"{active[b.adapter.CapacityKey(d.Endpoint)]=true}
 	}
 	return active,nil
 }
@@ -153,8 +153,8 @@ func (b *Bus) activeEndpoints(exclude string)(map[string]bool,error){
 func (b *Bus) probe(ctx context.Context,cardURL,endpoint string)bool{
 	probe,stop:=context.WithTimeout(ctx,5*time.Second)
 	defer stop()
-	_,_,resolved,err:=b.adapter.Resolve(probe,cardURL)
-	return err==nil&&resolved==endpoint
+	resolved,err:=b.adapter.ResolveAgent(probe,cardURL)
+	return err==nil&&resolved.Target==endpoint
 }
 
 // claimRecipient serializes capacity check and durable attempt intent only.
@@ -164,8 +164,8 @@ func (b *Bus) claimRecipient(ctx context.Context,d *Delivery,index int)(ready,bu
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	if ctx.Err()!=nil{return false,false,ctx.Err()}
-	active,err:=b.activeEndpoints(d.ID);if err!=nil{return false,false,err}
-	if active[d.Endpoint]{return false,true,nil}
+	active,err:=b.activeCapacity(d.ID);if err!=nil{return false,false,err}
+	if active[b.adapter.CapacityKey(d.Endpoint)]{return false,true,nil}
 	d.Attempts++
 	if err=b.save(d,"attempting","");err!=nil{return false,false,err}
 	if d.Kind=="dispatch"{b.poolCursor[d.Target]=(index+1)%len(d.Members)}
@@ -174,13 +174,13 @@ func (b *Bus) claimRecipient(ctx context.Context,d *Delivery,index int)(ready,bu
 
 func (b *Bus) prepareRecipient(ctx context.Context,d *Delivery)(ready,busy bool,err error){
 	b.mu.Lock()
-	active,err:=b.activeEndpoints(d.ID)
+	active,err:=b.activeCapacity(d.ID)
 	start:=0
 	if len(d.Members)>0{start=b.poolCursor[d.Target]%len(d.Members)}
 	b.mu.Unlock()
 	if err!=nil{return false,false,err}
 	if d.Kind!="dispatch"{
-		if active[d.Endpoint]{return false,true,nil}
+		if active[b.adapter.CapacityKey(d.Endpoint)]{return false,true,nil}
 		if !b.probe(ctx,d.CardURL,d.Endpoint){return false,false,nil}
 		return b.claimRecipient(ctx,d,0)
 	}
@@ -191,7 +191,7 @@ func (b *Bus) prepareRecipient(ctx context.Context,d *Delivery)(ready,busy bool,
 		member:=d.Members[index]
 		a,e:=b.Agent(member)
 		if errors.Is(e,ErrNotFound){continue};if e!=nil{return false,false,e}
-		if active[a.Endpoint]{busy=true;continue}
+		if active[b.adapter.CapacityKey(a.Endpoint)]{busy=true;continue}
 		if !b.probe(ctx,a.CardURL,a.Endpoint){continue}
 		candidate:=*d
 		candidate.AssignedAgent=member
