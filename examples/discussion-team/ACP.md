@@ -49,3 +49,7 @@ AGENTIPLEX_LIVE_ACP_ACTORS=1 go test -count=1 -v -timeout 18m ./tests/examples -
 ```
 
 This live test is separate from the provider-free suite. Do not treat this example as verified until its live workflow passes.
+
+## Provider-independent identity gate
+
+Run `AGENTIPLEX_LIVE_ACP_ACTORS=1 go test -count=1 -v -timeout 8m ./tests/examples -run '^TestScriptedACPActors$'` after building dashboard assets. It uses the same real OpenCode process, authenticated daemon and directory configurations, but a loopback scripted model returns ordinary tool calls. The model fixture has no MCP credentials and never calls Agentiplex. The operator verifies the actual native system role, three caller-scoped handovers (same key, distinct callers), and four completed ACP turns. It proves runtime integration, not autonomous reasoning. The model-backed living contract test remains a separate, unchanged acceptance gate; provider quota failures do not count as passing.

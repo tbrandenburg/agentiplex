@@ -37,6 +37,16 @@ func (a acpOperatorTransport) RoundTrip(req *http.Request)(*http.Response,error)
 
 func TestLiveACPActors(t *testing.T){
 	if os.Getenv("AGENTIPLEX_LIVE_ACP_ACTORS")!="1"{t.Skip("opt in to real native ACP collaboration")}
+	runNativeACPActors(t,false)
+}
+
+func TestScriptedACPActors(t *testing.T){
+	if os.Getenv("AGENTIPLEX_LIVE_ACP_ACTORS")!="1"{t.Skip("opt in to real native ACP runtime")}
+	runNativeACPActors(t,true)
+}
+
+func runNativeACPActors(t *testing.T,scripted bool){
+	t.Helper()
 	l:=newLiveRun(t,"discussion-team")
 	t.Cleanup(func(){_ = os.RemoveAll(l.run)})
 	for _,name:=range []string{"agentiplexd","agentiplex"}{l.build(name,"./cmd/"+name)}
@@ -76,6 +86,8 @@ func TestLiveACPActors(t *testing.T){
 	wrapper:=filepath.Join(l.run,"native-acp")
 	if err=os.WriteFile(wrapper,[]byte("#!/bin/sh\nexec \"$@\" 2> \"$HOME/native.stderr.log\"\n"),0700);err!=nil{t.Fatal(err)}
 	config:=fmt.Sprintf("server:\n  listen: %q\n  public_url: %q\n  tls_cert_file: %q\n  tls_key_file: %q\nprotocols: {mcp: {enabled: true}}\nobservability: {dashboard: false}\nbroker: {storage: %q}\nsecurity: {operator_token_file: %q}\nruntimes:\n  local:\n    protocol: acp\n    command: [%q, %q, acp, --print-logs]\n    pass_env: [NODE_EXTRA_CA_CERTS, OPENCODE_LOG_LEVEL]\nregistry:\n  health_interval: 0s\n  agents:\n",addr,l.api,cert,key,filepath.Join(l.run,"jetstream"),filepath.Join(secrets,"operator"),wrapper,binary)
+	var modelURL string
+	if scripted{modelURL=startACPIdentityModel(t,l)}
 	workspace:=filepath.Join(l.run,"workspace")
 	if err=os.Mkdir(workspace,0700);err!=nil{t.Fatal(err)}
 	for _,id:=range []string{"lead","expert","critic"}{
@@ -96,6 +108,10 @@ func TestLiveACPActors(t *testing.T){
 			"mcp":map[string]any{"timeout":map[string]int{"execution":600000},"servers":map[string]any{"agentiplex":map[string]any{
 				"type":"remote","url":l.api+"/mcp","oauth":false,"codemode":false,"protocol":"auto","headers":map[string]string{"Authorization":"Bearer {file:"+filepath.Join(secrets,id)+"}"},
 			}}},
+		}
+		if scripted{
+			native["model"]="mock/m"
+			native["providers"]=map[string]any{"mock":map[string]any{"package":"@opencode/ai/providers/openai-compatible","settings":map[string]string{"baseURL":modelURL+"/v1","apiKey":"synthetic"},"models":map[string]any{"m":map[string]any{}}}}
 		}
 		raw,err:=json.MarshalIndent(native,"","  ");if err!=nil{t.Fatal(err)}
 		if err=os.WriteFile(filepath.Join(dir,"opencode.json"),raw,0600);err!=nil{t.Fatal(err)}
@@ -122,6 +138,7 @@ func TestLiveACPActors(t *testing.T){
 	// Prepend built CLI to PATH without exposing operator credentials to the runtime.
 	for i,v:=range l.env{if strings.HasPrefix(v,"PATH="){l.env[i]="PATH="+l.run+":"+strings.TrimPrefix(v,"PATH=")}}
 	l.env=append(l.env,"AGENTIPLEX_SERVER="+l.api,"AGENTIPLEX_TOKEN_FILE="+filepath.Join(secrets,"operator"),"AGENTIPLEX_CA_FILE="+cert)
+	if scripted{verifyACPIdentityChain(l);return}
 	runDiscussionActors(l,workspace,true)
 }
 

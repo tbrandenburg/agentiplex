@@ -46,6 +46,15 @@ jobs:
         run: |
           npm install --global @opencode/cli@2.4.1
           test "$(opencode --version)" = 'opencode v2.4.1'
+      - name: Provider-independent authenticated ACP handovers
+        run: |
+          make dashboard-assets
+          AGENTIPLEX_LIVE_ACP_ACTORS=1 go test -count=1 -v -timeout 8m ./tests/examples -run '^TestScriptedACPActors
+        run: AGENTIPLEX_LIVE_ACP=1 go test -count=1 -v -timeout 10m ./core -run '^TestOpenCodeACPLive$'
+      - name: Authenticated native ACP actor-owned contract
+        run: |
+          AGENTIPLEX_LIVE_ACP_ACTORS=1 go test -count=1 -v -timeout 18m ./tests/examples -run '^TestLiveACPActors$'
+
       - name: Three real ACP sessions in one process
         run: AGENTIPLEX_LIVE_ACP=1 go test -count=1 -v -timeout 10m ./core -run '^TestOpenCodeACPLive$'
       - name: Authenticated native ACP actor-owned contract
