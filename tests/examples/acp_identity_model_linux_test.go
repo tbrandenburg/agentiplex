@@ -49,6 +49,20 @@ func startACPIdentityModel(t *testing.T,l *liveTeam)string{
 		if err:=json.NewDecoder(http.MaxBytesReader(w,r.Body,2<<20)).Decode(&body);err!=nil{http.Error(w,"invalid fixture request",400);return}
 		last:=-1
 		for i,m:=range body.Messages{if m.Role=="user"{last=i}}
+		chunk:=func(delta map[string]any,finish any){
+			data,_:=json.Marshal(map[string]any{"id":"identity","object":"chat.completion.chunk","created":1,"model":"m","choices":[]any{map[string]any{"index":0,"delta":delta,"finish_reason":finish}}})
+			fmt.Fprintf(w,"data: %s\n\n",data)
+		}
+		// OpenCode 2.4.1 also sends tool-free auxiliary title requests
+		// (packages/core/src/session/title.ts). Do not mistake them for
+		// the actor's task. Only recognize the pinned title framing.
+		if last>=0&&len(body.Tools)==0&&isACPTitlePrompt(body.Messages[last].Content){
+			w.Header().Set("Content-Type","text/event-stream")
+			chunk(map[string]any{"role":"assistant","content":"Native identity test"},nil)
+			chunk(map[string]any{},"stop")
+			fmt.Fprint(w,"data: [DONE]\n\n")
+			return
+		}
 		var step *identityStep
 		if last>=0{
 			for i:=range identitySteps{
@@ -63,10 +77,6 @@ func startACPIdentityModel(t *testing.T,l *liveTeam)string{
 		for id,role:=range roles{if id!=step.actor&&strings.Contains(systems.String(),role){t.Errorf("foreign system role in %s",step.actor);http.Error(w,"foreign role",400);return}}
 		toolResult:=false
 		for _,m:=range body.Messages[last+1:]{if m.Role=="tool"{toolResult=true}}
-		chunk:=func(delta map[string]any,finish any){
-			data,_:=json.Marshal(map[string]any{"id":"identity","object":"chat.completion.chunk","created":1,"model":"m","choices":[]any{map[string]any{"index":0,"delta":delta,"finish_reason":finish}}})
-			fmt.Fprintf(w,"data: %s\n\n",data)
-		}
 		w.Header().Set("Content-Type","text/event-stream")
 		if step.next!=""&&!toolResult{
 			available:=false
@@ -119,10 +129,43 @@ func verifyACPIdentityChain(l *liveTeam){
 			}
 		}
 		if all{
-			t.Log("PASS: real OpenCode, three authenticated MCP callers, three direct handovers using the same caller-scoped key, four completed ACP turns")
+			if !t.Failed(){t.Log("PASS: real OpenCode, three authenticated MCP callers, three direct handovers using the same caller-scoped key, four completed ACP turns")}
 			return
 		}
 		time.Sleep(250*time.Millisecond)
 	}
 	t.Fatal("native identity handover chain did not complete")
+}
+
+
+// A title is an auxiliary request, not an actor activation. Match only
+// the pinned OpenCode wrapper, not arbitrary prompts mentioning a title.
+func isACPTitlePrompt(raw json.RawMessage) bool {
+	var value string
+	if json.Unmarshal(raw,&value)!=nil{
+		var parts []struct{Type,Text string}
+		if json.Unmarshal(raw,&parts)!=nil{return false}
+		for _,p:=range parts{
+			if p.Type!="text"{return false}
+			value+=p.Text
+		}
+	}
+	const suffix="\n\nReply with only the title."
+	return (strings.HasPrefix(value,"Here is the first message of the conversation:\n\n<message>\n")&&strings.HasSuffix(value,"\n</message>"+suffix))||
+		(strings.HasPrefix(value,"Here is the conversation so far:\n\n<conversation>\n")&&strings.HasSuffix(value,"\n</conversation>"+suffix))
+}
+
+func TestACPTitlePromptFraming(t *testing.T){
+	first:="Here is the first message of the conversation:\n\n<message>\nnative identity start\n</message>\n\nReply with only the title."
+	recent:="Here is the conversation so far:\n\n<conversation>\nOriginal request: native identity start\n</conversation>\n\nReply with only the title."
+	for _,prompt:=range []string{first,recent}{
+		raw,_:=json.Marshal(prompt)
+		if !isACPTitlePrompt(raw){t.Fatal("missed pinned auxiliary title request")}
+		raw,_=json.Marshal([]map[string]string{{"type":"text","text":prompt}})
+		if !isACPTitlePrompt(raw){t.Fatal("missed text-part auxiliary request")}
+	}
+	for _,prompt:=range []string{"native identity start","native identity finish","Reply with only the title.",first+" extra"}{
+		raw,_:=json.Marshal(prompt)
+		if isACPTitlePrompt(raw){t.Fatal("misclassified actor request as title")}
+	}
 }
