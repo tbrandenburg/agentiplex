@@ -173,6 +173,10 @@ func (r *Runtime) prompt(s *session,t *turn,text string){
 		// this session until explicit operator reconciliation/reconnection.
 		t.result.State="uncertain"
 		t.result.Detail="ACP prompt outcome unknown; no automatic replay"
+		// Only record the numeric protocol code, never remote error text/data
+		// which can contain credentials, prompts or tool arguments.
+		var rpc *sdk.RequestError
+		if errors.As(err,&rpc){t.result.Detail+=rpcDiagnostic(rpc)}
 		s.blocked=true
 		return
 	}
@@ -269,3 +273,21 @@ func (*Runtime) KillTerminal(context.Context,sdk.KillTerminalRequest)(sdk.KillTe
 func (*Runtime) TerminalOutput(context.Context,sdk.TerminalOutputRequest)(sdk.TerminalOutputResponse,error){return sdk.TerminalOutputResponse{},sdk.NewMethodNotFound("terminal/output")}
 func (*Runtime) ReleaseTerminal(context.Context,sdk.ReleaseTerminalRequest)(sdk.ReleaseTerminalResponse,error){return sdk.ReleaseTerminalResponse{},sdk.NewMethodNotFound("terminal/release")}
 func (*Runtime) WaitForTerminalExit(context.Context,sdk.WaitForTerminalExitRequest)(sdk.WaitForTerminalExitResponse,error){return sdk.WaitForTerminalExitResponse{},sdk.NewMethodNotFound("terminal/wait_for_exit")}
+
+
+// Only fixed, allowlisted diagnostic labels are exposed. A runtime may
+// include arbitrary sensitive text in either the message or error data.
+func rpcDiagnostic(err *sdk.RequestError)string{
+	code:=fmt.Sprintf(" (ACP error code %d",err.Code)
+	data,_:=err.Data.(map[string]any)
+	name,_:=data["errorName"].(string)
+	switch name{
+	case "provider.auth","provider.rate-limit","provider.free-limit","provider.quota","provider.transport","provider.internal","provider.invalid-output","provider.invalid-request","provider.unsupported-operation","provider.unknown","provider.timeout","provider.no-route","permission.rejected","tool.execution","ServerUnavailable","CatalogNotReady","unknown":
+		code+=", "+name
+	}
+	msg:=strings.ToLower(err.Message)
+	for _,marker:=range []string{"certificate","self signed","unable to verify","connection refused","econnrefused","unauthorized","forbidden","invalid schema","invalid request","tool not found","no primary agents","agent not found","no models","model not found","rate limit","free usage limit","permission denied","active acp prompt","internal service failure","invalid tool","invalid argument","context length","maximum context","not supported","bad request","timed out","timeout","fetch failed"}{
+		if strings.Contains(msg,marker){code+=", "+marker;break}
+	}
+	return code+")"
+}
