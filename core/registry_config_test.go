@@ -82,3 +82,27 @@ func TestRegistryOutboundCredentialOriginConflicts(t *testing.T) {
 		}
 	}
 }
+
+func TestACPRegistryValidationAndEnvironment(t *testing.T){
+	const base="runtimes:\n  local: {protocol: acp, command: [opencode, acp]}\nregistry:\n  agents:\n    lead: {runtime: local, cwd: /workspace/lead}\n    architect: {url: 'http://localhost:9001'}\n"
+	if r,err:=ParseRegistry([]byte(base));err!=nil||r.Agents["lead"].Runtime!="local"||len(r.Runtimes)!=1{t.Fatalf("valid mixed declaration: %+v %v",r,err)}
+	for name,in:=range map[string]string{
+		"both":strings.Replace(base,"cwd: /workspace/lead","cwd: /workspace/lead, url: 'http://localhost:9001'",1),
+		"relative":strings.Replace(base,"/workspace/lead","workspace/lead",1),
+		"missing runtime":strings.Replace(base,"runtime: local","runtime: other",1),
+		"bad protocol":strings.Replace(base,"protocol: acp","protocol: ahp",1),
+		"no command":strings.Replace(base,"[opencode, acp]","[]",1),
+		"unknown runtime field":strings.Replace(base,"command: [opencode, acp]","command: [opencode, acp], shell: true",1),
+		"outbound token":strings.Replace(base,"cwd: /workspace/lead","cwd: /workspace/lead, outbound_token_file: /token",1),
+		"reserved env":strings.Replace(base,"command: [opencode, acp]","command: [opencode, acp], pass_env: [AGENTIPLEX_OPERATOR_TOKEN]",1),
+	}{
+		if _,err:=ParseRegistry([]byte(in));err==nil{t.Errorf("%s accepted",name)}
+	}
+	t.Setenv("AGENTIPLEX_OPERATOR_TOKEN","not-forwarded")
+	t.Setenv("EXAMPLE_PROVIDER_TOKEN","forwarded")
+	t.Setenv("UNRELATED_SECRET","not-forwarded")
+	env,err:=runtimeEnvironment(t.TempDir(),[]string{"EXAMPLE_PROVIDER_TOKEN"})
+	if err!=nil{t.Fatal(err)}
+	raw:=strings.Join(env,"\n")
+	if !strings.Contains(raw,"EXAMPLE_PROVIDER_TOKEN=forwarded")||strings.Contains(raw,"not-forwarded"){t.Fatal("environment allowlist violated")}
+}

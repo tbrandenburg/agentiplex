@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"path/filepath"
+	"strings"
 	"reflect"
 	"sort"
 
@@ -17,12 +19,21 @@ import (
 // credential files bound to its ID. Descriptions and skills come from the card.
 type AgentSpec struct {
 	URL string `yaml:"url"`
+	Runtime string `yaml:"runtime"`
+	Cwd string `yaml:"cwd"`
 	TokenFile string `yaml:"token_file"`
 	OutboundTokenFile string `yaml:"outbound_token_file"`
 }
 
 // Registry is the optional declarative startup provisioning (additive, never a deletion list).
+type RuntimeSpec struct {
+	Protocol string `yaml:"protocol"`
+	Command []string `yaml:"command"`
+	PassEnv []string `yaml:"pass_env"`
+}
+
 type Registry struct {
+	Runtimes map[string]RuntimeSpec `yaml:"-"`
 	Namespace any `yaml:"namespace"`
 	HealthInterval any `yaml:"health_interval"`
 	Agents map[string]AgentSpec `yaml:"agents"`
@@ -33,13 +44,20 @@ type Registry struct {
 // ParseRegistry strictly decodes the registry block of a config file: unknown fields
 // and duplicate keys are errors. An absent block yields an empty Registry.
 func ParseRegistry(raw []byte)(Registry,error){
-	var top struct{Registry yaml.Node `yaml:"registry"`}
+	var top struct{
+		Registry yaml.Node `yaml:"registry"`
+		Runtimes yaml.Node `yaml:"runtimes"`
+	}
 	if err:=yaml.Unmarshal(raw,&top);err!=nil{return Registry{},fmt.Errorf("registry: %w",err)}
-	if top.Registry.Kind==0{return Registry{},nil}
-	block,err:=yaml.Marshal(&top.Registry);if err!=nil{return Registry{},err}
-	dec:=yaml.NewDecoder(bytes.NewReader(block));dec.KnownFields(true)
+	decode:=func(node yaml.Node,out any)error{
+		if node.Kind==0{return nil}
+		block,err:=yaml.Marshal(&node);if err!=nil{return err}
+		dec:=yaml.NewDecoder(bytes.NewReader(block));dec.KnownFields(true)
+		return dec.Decode(out)
+	}
 	var r Registry
-	if err=dec.Decode(&r);err!=nil{return Registry{},fmt.Errorf("registry: %w",err)}
+	if err:=decode(top.Registry,&r);err!=nil{return Registry{},fmt.Errorf("registry: %w",err)}
+	if err:=decode(top.Runtimes,&r.Runtimes);err!=nil{return Registry{},fmt.Errorf("runtimes: %w",err)}
 	return r,r.Validate()
 }
 
@@ -52,12 +70,26 @@ func (r Registry) ids()[]string{
 
 // Validate checks the declaration itself, without touching files or stored state.
 func (r Registry) Validate()error{
+	used:=map[string]bool{}
+	for id,s:=range r.Runtimes{
+		if !validID.MatchString(id)||s.Protocol!="acp"||len(s.Command)==0||strings.TrimSpace(s.Command[0])==""{return fmt.Errorf("runtimes.%s: expected acp protocol and nonempty command",id)}
+		for _,arg:=range s.Command{if strings.ContainsRune(arg,0){return fmt.Errorf("runtimes.%s: invalid command argument",id)}}
+		seen:=map[string]bool{}
+		for _,name:=range s.PassEnv{if !validEnvName(name)||seen[name]||reservedRuntimeEnv(name){return fmt.Errorf("runtimes.%s: invalid or reserved pass_env name %q",id,name)};seen[name]=true}
+	}
 	for _,id:=range r.ids(){
 		s:=r.Agents[id]
 		if !validID.MatchString(id){return fmt.Errorf("registry.agents.%q: invalid agent ID",id)}
-		if s.URL==""{return fmt.Errorf("registry.agents.%s: url is required",id)}
-		if _,err:=security.ParseHTTPURL(s.URL);err!=nil{return fmt.Errorf("registry.agents.%s.url: %v",id,err)}
+		if s.Runtime!=""{
+			if s.URL!=""||s.OutboundTokenFile!=""||!filepath.IsAbs(s.Cwd){return fmt.Errorf("registry.agents.%s: runtime requires absolute cwd and excludes url/outbound_token_file",id)}
+			if _,ok:=r.Runtimes[s.Runtime];!ok{return fmt.Errorf("registry.agents.%s: unknown runtime %s",id,s.Runtime)}
+			used[s.Runtime]=true
+		}else{
+			if s.URL==""||s.Cwd!=""{return fmt.Errorf("registry.agents.%s: url or runtime/cwd is required",id)}
+			if _,err:=security.ParseHTTPURL(s.URL);err!=nil{return fmt.Errorf("registry.agents.%s.url: %v",id,err)}
+		}
 	}
+	for id:=range r.Runtimes{if !used[id]{return fmt.Errorf("runtimes.%s: no declared agents",id)}}
 	for kind,m:=range map[string]map[string][]string{"groups":r.Groups,"pools":r.Pools}{
 		if len(m)>maxCollections{return fmt.Errorf("registry.%s: more than %d collections",kind,maxCollections)}
 		for id,members:=range m{
@@ -125,6 +157,13 @@ func (b *Bus) ApplyRegistry(ctx context.Context,r Registry)error{
 		a,err:=b.Agent(id)
 		if errors.Is(err,ErrNotFound){continue}
 		if err!=nil{return err}
+		if r.Agents[id].Runtime!=""{
+			spec:=r.Agents[id]
+			cwd,err:=filepath.EvalSymlinks(spec.Cwd)
+			if err!=nil||a.Protocol!="acp"||a.ACP==nil||a.ACP.Runtime!=spec.Runtime||a.ACP.Cwd!=cwd||a.ACP.ConfigHash!=configHash(r.Runtimes[spec.Runtime],cwd){return fmt.Errorf("registry.agents.%s: refusing to retarget existing agent",id)}
+			existing[id]=true
+			continue
+		}
 		if protocolOf(a.Protocol)!="a2a"||!sameCard(r.Agents[id].URL,a.CardURL){return fmt.Errorf("registry.agents.%s: configured url %s differs from persisted registration %s; refusing to retarget",id,r.Agents[id].URL,a.CardURL)}
 		existing[id]=true
 	}
@@ -139,6 +178,7 @@ func (b *Bus) ApplyRegistry(ctx context.Context,r Registry)error{
 	}
 	for _,id:=range r.ids(){
 		if existing[id]{continue}
+		if r.Agents[id].Runtime!=""{return fmt.Errorf("registry.agents.%s: ACP binding must be provisioned during configured startup",id)}
 		c,cancel:=context.WithTimeout(ctx,b.cfg.Timeout)
 		_,err:=b.Register(c,id,r.Agents[id].URL);cancel()
 		if err!=nil{return fmt.Errorf("registry.agents.%s: cannot register %s (start the endpoint first, then restart): %w",id,r.Agents[id].URL,err)}

@@ -16,12 +16,21 @@ type Agent struct {
 	ObservedAt *time.Time `json:"observedAt,omitempty"`
 	ID string `json:"id"`
 	Protocol string `json:"protocol,omitempty"`
+	ACP *ACPBinding `json:"acp,omitempty"` // local session provisioning, not a second registry
 	CardURL string `json:"cardUrl"` // registration address (legacy JSON name)
 	Endpoint string `json:"endpoint"` // opaque resolved activation target
 	Capacity string `json:"capacityKey,omitempty"`
 	Metadata *AgentMetadata `json:"metadata,omitempty"`
 	Card json.RawMessage `json:"card,omitempty"` // native A2A card; absent for session agents
 	UpdatedAt time.Time `json:"updatedAt"`
+}
+
+// ACPBinding pins operator configuration and records ambiguous provisioning or execution.
+type ACPBinding struct {
+	Runtime string `json:"runtime"`
+	Cwd string `json:"cwd"`
+	ConfigHash string `json:"configHash"`
+	Blocked string `json:"blocked,omitempty"`
 }
 
 // Older A2A records already contain the discovery metadata in the native card.

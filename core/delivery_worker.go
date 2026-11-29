@@ -86,6 +86,9 @@ func(b *Bus) processWithLease(ctx context.Context,m *nats.Msg){
 }
 
 func(b *Bus) settle(m *nats.Msg,d *Delivery,state,detail string){
+	if state=="uncertain"{
+		if err:=b.quarantineACP(d);err!=nil{_ = m.NakWithDelay(b.cfg.RetryDelay);return}
+	}
 	if err:=b.save(d,state,detail);err!=nil{_ = m.NakWithDelay(b.cfg.RetryDelay);return}
 	if err:=m.AckSync();err!=nil{slog.Warn("delivery acknowledgment failed","id",d.ID)}
 }
