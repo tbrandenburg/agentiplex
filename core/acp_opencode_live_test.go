@@ -3,7 +3,6 @@ package core
 import (
 	"context"
 	"crypto/rand"
-	"encoding/hex"
 	"encoding/json"
 	"os"
 	"os/exec"
@@ -47,11 +46,21 @@ func TestOpenCodeACPLive(t *testing.T) {
 	type actor struct{ id, marker, session, target string }
 	actors := []actor{{id:"lead"},{id:"expert"},{id:"critic"}}
 	targets := map[string]bool{}
+	// A random four-word phrase is easier for a model to copy than a long
+	// hexadecimal string. The phrase is still unique, unpredictable and not
+	// supplied in the recall prompt. Reject any other actor's marker.
+	words:=strings.Fields("apple bridge candle dolphin eagle feather garden harbor island jasmine kettle lantern meadow nutmeg olive piano quartz river silver tulip umbrella velvet willow yellow zebra acorn bamboo cedar diamond ember forest glacier")
+	used:=map[string]bool{}
 	for i := range actors {
 		a:=&actors[i]
-		var token [8]byte
-		if _,err:=rand.Read(token[:]);err!=nil{t.Fatal(err)}
-		a.marker="ACP-"+hex.EncodeToString(token[:])
+		for {
+			var token [4]byte
+			if _,err:=rand.Read(token[:]);err!=nil{t.Fatal(err)}
+			phrase:=make([]string,len(token))
+			for j,v:=range token{phrase[j]=words[int(v)%len(words)]}
+			a.marker=strings.Join(phrase," ")
+			if !used[a.marker]{used[a.marker]=true;break}
+		}
 		cwd:=filepath.Join(workspace,a.id)
 		if err:=os.Mkdir(cwd,0700);err!=nil{t.Fatal(err)}
 		if err:=os.WriteFile(filepath.Join(cwd,"opencode.json"),config,0600);err!=nil{t.Fatal(err)}
@@ -106,11 +115,12 @@ func TestOpenCodeACPLive(t *testing.T) {
 			if round==1{a.session=got.ContextID}else if got.ContextID!=a.session{t.Fatalf("session changed for %s",a.id)}
 			var result struct{Text string `json:"text"`}
 			if err:=json.Unmarshal(got.Result,&result);err!=nil{t.Fatal(err)}
-			if !strings.Contains(result.Text,a.marker){
+			normalized:=strings.Join(strings.Fields(strings.ToLower(result.Text))," ")
+			if !strings.Contains(normalized,a.marker){
 				t.Fatalf("round %d %s forgot its marker: %.1000q",round,a.id,result.Text)
 			}
 			for j,other:=range actors{
-				if i!=j&&strings.Contains(result.Text,other.marker){
+				if i!=j&&strings.Contains(normalized,other.marker){
 					t.Fatalf("round %d %s leaked another session's marker",round,a.id)
 				}
 			}

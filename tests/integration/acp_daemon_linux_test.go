@@ -180,4 +180,13 @@ func TestDaemonACPConfiguredRestart(t *testing.T){
 	if code:=call(t,"GET",api+"/api/v1/agents/interrupted",nil,&interrupted);code!=200||interrupted.ACP==nil||interrupted.ACP.Blocked==""||interrupted.Endpoint!=""{t.Fatalf("lost provisioning intent: %d %+v",code,interrupted)}
 	raw=acpTranscript(t,transcript)
 	if strings.Count(raw,"new ")!=4||strings.Count(raw,"-interrupted\n")!=1||strings.Contains(raw,"unexpected secret"){t.Fatalf("unexpected runtime transcript: %s",raw)}
+	_ = cmd.Process.Kill();_ = cmd.Wait()
+	// A persisted binding may not be retargeted by editing cwd.
+	data,err:=os.ReadFile(configPath);if err!=nil{t.Fatal(err)}
+	changed:=strings.Replace(string(data),fmt.Sprintf("lead: {runtime: local, cwd: %q}",filepath.Join(dir,"lead")),fmt.Sprintf("lead: {runtime: local, cwd: %q}",filepath.Join(dir,"expert")),1)
+	if changed==string(data){t.Fatal("retarget fixture did not change")}
+	if err=os.WriteFile(configPath,[]byte(changed),0600);err!=nil{t.Fatal(err)}
+	out,err=exec.Command(bin,"--config",configPath).CombinedOutput()
+	if err==nil||!strings.Contains(string(out),"refusing to retarget"){t.Fatalf("retarget accepted: %v\n%s",err,out)}
+	if acpTranscript(t,transcript)!=raw{t.Fatal("retarget validation started a runtime")}
 }
