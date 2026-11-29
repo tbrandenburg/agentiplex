@@ -36,7 +36,7 @@ func waitAndPrint(c *cobra.Command,r *remote,id string,raw bool)error{
 	if err!=nil{return fmt.Errorf("wait detached; reattach with messages wait %s: %w",id,err)}
 	if resp.StatusCode!=200{return fmt.Errorf("wait HTTP %d: %s",resp.StatusCode,strings.TrimSpace(string(data)))}
 	var d struct{
-		ID,Target,State,Detail string
+		ID,Target,State,Detail,Protocol string
 		Result json.RawMessage
 		Children []struct{ID,Target,State,Detail string}
 	}
@@ -54,6 +54,7 @@ func waitAndPrint(c *cobra.Command,r *remote,id string,raw bool)error{
 		}
 		if len(d.Result)>0{
 			text:=resultText(d.Result)
+			if d.Protocol=="acp"{var native struct{Text string};if json.Unmarshal(d.Result,&native)==nil{text=native.Text}}
 			if text!=""{if _,err=fmt.Fprintln(out,"\n"+safeText(text));err!=nil{return err}}else{
 				if _,err=fmt.Fprintln(out,string(d.Result));err!=nil{return err}
 			}

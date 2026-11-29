@@ -1,0 +1,184 @@
+package core
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"runtime"
+	"sort"
+	"strings"
+	"time"
+
+	"github.com/tbrandenburg/agentiplex/internal/adapters/acp"
+	"github.com/tbrandenburg/agentiplex/internal/adapters/execution"
+)
+
+var envName = regexp.MustCompile("^[A-Za-z_][A-Za-z0-9_]*$")
+func validEnvName(s string)bool{return envName.MatchString(s)}
+func reservedRuntimeEnv(s string)bool{
+	u:=strings.ToUpper(s)
+	return strings.HasPrefix(u,"AGENTIPLEX_")||strings.HasPrefix(u,"NATS_")||strings.HasPrefix(u,"XDG_")||u=="HOME"||u=="PATH"||u=="TMPDIR"||u=="LD_PRELOAD"||u=="LD_LIBRARY_PATH"||u=="BASH_ENV"||u=="ENV"
+}
+
+func runtimeEnvironment(home string,pass []string)([]string,error){
+	env:=[]string{"HOME="+home,"XDG_CONFIG_HOME="+filepath.Join(home,".config"),"XDG_DATA_HOME="+filepath.Join(home,".local","share"),"XDG_STATE_HOME="+filepath.Join(home,".local","state"),"XDG_CACHE_HOME="+filepath.Join(home,".cache"),"GIT_CONFIG_NOSYSTEM=1","GIT_CONFIG_GLOBAL=/dev/null","GIT_TERMINAL_PROMPT=0"}
+	for _,name:=range []string{"PATH","LANG","LC_ALL","USER","TMPDIR"}{
+		if v,ok:=os.LookupEnv(name);ok{env=append(env,name+"="+v)}
+	}
+	for _,name:=range pass{
+		v,ok:=os.LookupEnv(name)
+		if !ok{return nil,fmt.Errorf("missing explicitly forwarded environment variable %s",name)}
+		env=append(env,name+"="+v)
+	}
+	return env,nil
+}
+
+func configHash(s RuntimeSpec,cwd string)string{
+	// Hash only configuration, never secret values. Sort the environment names
+	// so reordering a list does not invalidate a binding.
+	s.PassEnv=append([]string(nil),s.PassEnv...)
+	sort.Strings(s.PassEnv)
+	raw,_:=json.Marshal(struct{Runtime RuntimeSpec;Cwd string}{s,cwd})
+	sum:=sha256.Sum256(raw)
+	return hex.EncodeToString(sum[:])
+}
+
+func privateDir(path string)error{
+	if err:=os.MkdirAll(path,0700);err!=nil{return err}
+	info,err:=os.Lstat(path)
+	if err!=nil{return err}
+	if !info.IsDir()||info.Mode().Perm()&0077!=0{return fmt.Errorf("ACP state directory must be private: %s",path)}
+	return nil
+}
+
+// configureACP runs before worker recovery. A local runtime is operator-owned
+// configuration, not a user/agent-provided executable. The existing registry
+// is the sole source of truth for native session binding and intent.
+func (b *Bus) configureACP(ctx context.Context,reg Registry)error{
+	agents,err:=b.Agents("","")
+	if err!=nil{return err}
+	if len(reg.Runtimes)==0{
+		for _,a:=range agents{if a.ACP!=nil{return fmt.Errorf("persisted ACP agent %s requires its runtime declaration; refusing to discard binding",a.ID)}}
+		return nil
+	}
+	if runtime.GOOS!="linux"||b.cfg.BrokerMode!="embedded"||b.cfg.BrokerSync!=0{return errors.New("managed ACP requires Linux and embedded broker.sync=always")}
+	// Preflight every command, environment and canonical directory before
+	// starting any child or creating an intent.
+	root,err:=filepath.Abs(filepath.Join(b.cfg.Storage,"acp",b.cfg.Namespace))
+	if err!=nil{return err}
+	cwds:=map[string]string{}
+	hashes:=map[string]string{}
+	commands:=map[string]*exec.Cmd{}
+	ids:=make([]string,0,len(reg.Runtimes))
+	for id,spec:=range reg.Runtimes{
+		ids=append(ids,id)
+		path,err:=exec.LookPath(spec.Command[0]);if err!=nil{return fmt.Errorf("runtime %s: %w",id,err)}
+		path,err=filepath.Abs(path);if err!=nil{return err}
+		home:=filepath.Join(root,id)
+		env,err:=runtimeEnvironment(home,spec.PassEnv);if err!=nil{return fmt.Errorf("runtime %s: %w",id,err)}
+		cmd:=exec.Command(path,spec.Command[1:]...)
+		cmd.Env=env;cmd.Dir=home
+		commands[id]=cmd
+	}
+	sort.Strings(ids)
+	for _,id:=range reg.ids(){
+		spec:=reg.Agents[id]
+		if spec.Runtime==""{continue}
+		cwd,err:=filepath.EvalSymlinks(spec.Cwd)
+		if err!=nil{return fmt.Errorf("agent %s cwd: %w",id,err)}
+		info,err:=os.Stat(cwd)
+		if err!=nil||!info.IsDir(){return fmt.Errorf("agent %s cwd must be an existing directory",id)}
+		cwds[id]=cwd
+		hashes[id]=configHash(reg.Runtimes[spec.Runtime],cwd)
+	}
+	existing:=map[string]Agent{}
+	for _,a:=range agents{
+		existing[a.ID]=a
+		if a.ACP==nil{
+			if reg.Agents[a.ID].Runtime!=""{return fmt.Errorf("agent %s: refusing to retarget persisted A2A registration",a.ID)}
+			continue
+		}
+		spec,ok:=reg.Agents[a.ID]
+		if !ok||spec.Runtime!=a.ACP.Runtime||cwds[a.ID]!=a.ACP.Cwd||hashes[a.ID]!=a.ACP.ConfigHash{return fmt.Errorf("agent %s: refusing to retarget persisted ACP binding",a.ID)}
+	}
+	// Accepted/attempting ACP v1 turns cannot be recovered from session/load.
+	// Quarantine their session durably before any queued work can run.
+	for _,a:=range agents{
+		if a.ACP==nil||a.ACP.Blocked!=""{continue}
+		keys,err:=keys(b.store.Deliveries);if err!=nil{return err}
+		for _,key:=range keys{
+			d,err:=b.rawDelivery(key);if err!=nil{return err}
+			if d.Protocol=="acp"&&d.Endpoint==a.Endpoint&&(d.State=="attempting"||d.State=="accepted"||d.State=="uncertain"){
+				a.ACP.Blocked="previous ACP turn outcome unknown; operator reconciliation required"
+				a.Reachability="unreachable"
+				if err=b.writeACPAgent(a,false);err!=nil{return err}
+				existing[a.ID]=a
+				break
+			}
+		}
+	}
+	if err=privateDir(root);err!=nil{return err}
+	b.localRuntimes=acp.Runtimes{}
+	b.adapters["acp"]=b.localRuntimes
+	for _,id:=range ids{
+		cmd:=commands[id]
+		if err=privateDir(cmd.Dir);err!=nil{return err}
+		setup,cancel:=context.WithTimeout(ctx,b.cfg.Timeout)
+		rt,err:=acp.StartManaged(setup,id,cmd)
+		cancel()
+		if err!=nil{return fmt.Errorf("runtime %s: %w",id,err)}
+		b.localRuntimes[id]=rt
+	}
+	for _,id:=range reg.ids(){
+		spec:=reg.Agents[id]
+		if spec.Runtime==""{continue}
+		a,found:=existing[id]
+		if found&&a.ACP.Blocked!=""{continue}
+		rt:=b.localRuntimes[spec.Runtime]
+		meta:=execution.Metadata{Name:id}
+		setup,cancel:=context.WithTimeout(ctx,b.cfg.Timeout)
+		if found{
+			_,sessionID,ok:=strings.Cut(a.Endpoint,"/")
+			if !ok||sessionID==""{cancel();return fmt.Errorf("agent %s: invalid persisted ACP session",id)}
+			target,err:=rt.LoadSession(setup,cwds[id],sessionID,meta)
+			cancel()
+			if err!=nil||target!=a.Endpoint{
+				a.Reachability="unreachable"
+				if err=b.writeACPAgent(a,false);err!=nil{return err}
+				continue // never replace an unavailable native session
+			}
+			a.Reachability="reachable"
+			if err=b.writeACPAgent(a,false);err!=nil{return err}
+			continue
+		}
+		// Record intent before session/new. A crash or error between the RPC
+		// and committing its ID leaves a blocked registry entry, not a retry.
+		a=Agent{ID:id,Protocol:"acp",Metadata:&meta,Reachability:"unreachable",ACP:&ACPBinding{Runtime:spec.Runtime,Cwd:cwds[id],ConfigHash:hashes[id],Blocked:"session creation outcome unknown; operator reconciliation required"}}
+		if err=b.writeACPAgent(a,true);err!=nil{cancel();return err}
+		target,err:=rt.NewSession(setup,cwds[id],meta)
+		cancel()
+		if err!=nil{return fmt.Errorf("agent %s provisioning: %w; intent retained",id,err)}
+		a.Endpoint,a.CardURL,a.Capacity=target,target,target
+		a.ACP.Blocked=""
+		a.Reachability="reachable"
+		if err=b.writeACPAgent(a,false);err!=nil{return err}
+		b.emit("agent.registered",id,"","")
+	}
+	return nil
+}
+
+func (b *Bus) writeACPAgent(a Agent,create bool)error{
+	now:=time.Now().UTC()
+	a.ObservedAt=&now
+	a.UpdatedAt=now
+	raw,err:=json.Marshal(a);if err!=nil{return err}
+	if create{_,err=b.store.Registry.Create(a.ID,raw)}else{_,err=b.store.Registry.Put(a.ID,raw)}
+	return err
+}

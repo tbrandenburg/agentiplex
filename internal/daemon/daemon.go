@@ -107,8 +107,7 @@ func run(ctx context.Context,cfg core.Config,listen,publicURL string,trusted,das
 	if (certFile!="")!=strings.HasPrefix(publicURL,"https://"){return errors.New("public URL scheme must match listener TLS configuration")}
 	var tlsConfig *tls.Config
 	if certFile!=""{pair,e:=tls.LoadX509KeyPair(certFile,keyFile);if e!=nil{return errors.New("cannot load TLS certificate/key")};tlsConfig=&tls.Config{MinVersion:tls.VersionTLS12,Certificates:[]tls.Certificate{pair}}}
-	b,err:=core.Open(ctx,cfg);if err!=nil{return err};defer b.Close()
-	if err=b.ApplyRegistry(ctx,reg);err!=nil{return err}
+	b,err:=core.OpenConfigured(ctx,cfg,reg);if err!=nil{return err};defer b.Close()
 	srv:=NewServer(api.HandlerSecure(b,ui,publicURL,mcpEnabled,auth),tlsConfig,cfg.Timeout)
 	result:=make(chan error,1)
 	go func(){if tlsConfig!=nil{result<-srv.ServeTLS(ln,"","")}else{result<-srv.Serve(ln)}}()

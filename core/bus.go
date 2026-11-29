@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"sync"
+	"github.com/tbrandenburg/agentiplex/internal/adapters/acp"
 
 	adapter "github.com/tbrandenburg/agentiplex/internal/adapters/a2a"
 	"github.com/tbrandenburg/agentiplex/internal/adapters/execution"
@@ -17,6 +18,7 @@ type Bus struct {
 	cfg Config
 	store *store.Store
 	adapters map[string]execution.Adapter // immutable after startup
+	localRuntimes acp.Runtimes
 	mu sync.Mutex // Single-daemon admission and delivery state transitions.
 	ctx context.Context
 	cancel context.CancelFunc
@@ -34,7 +36,17 @@ func Open(ctx context.Context,cfg Config)(*Bus,error){
 	return openWithAdapters(ctx,cfg,nil)
 }
 
+// OpenConfigured restores and provisions all static agents before delivery workers start.
+func OpenConfigured(ctx context.Context,cfg Config,reg Registry)(*Bus,error){
+	if err:=reg.Validate();err!=nil{return nil,err}
+	return openBus(ctx,cfg,nil,&reg)
+}
+
 func openWithAdapters(ctx context.Context,cfg Config,adapters map[string]execution.Adapter)(*Bus,error){
+	return openBus(ctx,cfg,adapters,nil)
+}
+
+func openBus(ctx context.Context,cfg Config,adapters map[string]execution.Adapter,reg *Registry)(*Bus,error){
 	if err:=cfg.validate();err!=nil{return nil,err}
 	if cfg.Workers==0{cfg.Workers=DefaultConfig().Workers}
 	if cfg.Retention==0{cfg.Retention=defaultRetention}
@@ -48,6 +60,10 @@ func openWithAdapters(ctx context.Context,cfg Config,adapters map[string]executi
 	ctx,cancel:=context.WithCancel(ctx)
 	b:=&Bus{cfg:cfg,store:s,adapters:adapters,ctx:ctx,cancel:cancel,poolConsumers:map[string]*nats.Subscription{},poolCursor:map[string]int{},inflight:map[string]bool{},followWake:make(chan struct{},1)}
 	if err=b.restorePools();err!=nil{b.Close();return nil,err}
+	if reg!=nil{
+		if err=b.configureACP(ctx,*reg);err!=nil{b.Close();return nil,err}
+		if err=b.ApplyRegistry(ctx,*reg);err!=nil{b.Close();return nil,err}
+	}
 	if err=b.recoverPreparing(ctx);err!=nil{b.Close();return nil,err}
 	if err=b.restoreFollow();err!=nil{b.Close();return nil,err}
  b.wg.Add(3)
@@ -59,7 +75,7 @@ func openWithAdapters(ctx context.Context,cfg Config,adapters map[string]executi
 }
 
 func (b *Bus) Close(){
-	b.closeOnce.Do(func(){b.cancel();b.wg.Wait();b.store.Close()})
+	b.closeOnce.Do(func(){b.cancel();b.wg.Wait();b.localRuntimes.Close();b.store.Close()})
 }
 
 func (b *Bus) Ready()bool{

@@ -1,0 +1,25 @@
+# Native ACP configuration
+
+Managed ACP is opt-in. The initial local-process implementation requires Linux and embedded JetStream with synchronous writes (the default). Use a trusted operator-owned configuration and disposable workspaces. There is no runtime-management API and no gateway.
+
+```yaml
+runtimes:
+  local:
+    protocol: acp
+    command: [opencode, acp]
+    # pass_env: [ANTHROPIC_API_KEY]
+registry:
+  agents:
+    lead: {runtime: local, cwd: /workspace/lead}
+    expert: {runtime: local, cwd: /workspace/expert}
+    critic: {runtime: local, cwd: /workspace/critic}
+    architect: {url: "http://localhost:9001"}
+```
+
+Create the directories and configure the native runtime in each workspace. The A2A agent must already be reachable. Start `agentiplexd --config team.yaml`; use existing `agents list`, `send lead "..." --wait`, and `messages status ID`. The ACP test model and native configuration belong in the workspace, not the middleware.
+
+The daemon launches one process per declared runtime, directly (no shell), with a private persistent runtime HOME under the embedded storage directory and an explicit environment allowlist. Only named provider variables in `pass_env` are forwarded. The process runs as the daemon OS user: neither separate directories, private HOME nor ACP permission callbacks are an OS security sandbox. Do not run untrusted agents or use daemon credentials in runtime configuration. Shared-process authenticated MCP actor identity is a separate acceptance gate; do not treat these sessions as authenticated actors.
+
+The registry stores the native session ID, canonical cwd and a configuration fingerprint. Startup restores bindings before delivery workers. On an unsupported or failed session load, the agent stays unavailable; no replacement conversation is created. If session creation was interrupted, or an earlier accepted/attempting ACP turn is unobservable, the registry retains a blocked entry and existing delivery records are reconciled as uncertain, never replayed. Inspect the records and independently establish that prior execution stopped. To deliberately start a new conversation, remove the old agent using the existing operator API/CLI after pending deliveries/collections are resolved, then restart with the declaration; this is not continuation of the old session.
+
+Linux parent-death signaling stops the direct managed child if the daemon dies, and orderly shutdown kills and reaps it. This is not a generic process-tree supervisor: deployments that allow runtime-spawned descendants need a service/container cgroup and an appropriate kill policy. No automatic runtime restart, external-broker ownership, runtime migration or automatic session recreation is implemented.

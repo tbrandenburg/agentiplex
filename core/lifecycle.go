@@ -61,7 +61,7 @@ func (b *Bus) observe(ctx context.Context,id string,refresh bool)(Agent,bool,err
 	now:=time.Now().UTC()
 	a.ObservedAt=&now
 	a.Reachability="unreachable"
-	if ok{
+	if ok && (a.ACP==nil||a.ACP.Blocked==""){
 		a.Reachability="reachable"
 		if refresh{if ref.protocol=="a2a"{a.Card=info.Native};a.Metadata=&info.Metadata;a.UpdatedAt=now}
 	}
