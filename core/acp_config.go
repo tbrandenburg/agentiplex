@@ -101,8 +101,9 @@ func (b *Bus) configureACP(ctx context.Context,reg Registry)error{
 	existing:=map[string]Agent{}
 	for _,a:=range agents{
 		existing[a.ID]=a
+		if a.Protocol=="ahp"{continue} // configureAHP has already checked persisted AHP bindings
 		if a.ACP==nil{
-			if spec,ok:=reg.Agents[a.ID];ok&&(spec.Runtime!=""||protocolOf(a.Protocol)!="a2a"||!sameCard(spec.URL,a.CardURL)){return fmt.Errorf("agent %s: refusing to retarget persisted A2A registration",a.ID)}
+			if spec,ok:=reg.Agents[a.ID];ok&&(spec.Runtime!=""||spec.AHPHost!=""||protocolOf(a.Protocol)!="a2a"||!sameCard(spec.URL,a.CardURL)){return fmt.Errorf("agent %s: refusing to retarget persisted A2A registration",a.ID)}
 			continue
 		}
 		spec,ok:=reg.Agents[a.ID]

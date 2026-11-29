@@ -11,6 +11,7 @@ import (
 	"reflect"
 	"sort"
 
+	"github.com/tbrandenburg/agentiplex/internal/adapters/ahp"
 	"github.com/tbrandenburg/agentiplex/internal/security"
 	"go.yaml.in/yaml/v3"
 )
@@ -19,6 +20,8 @@ import (
 // credential files bound to its ID. Descriptions and skills come from the card.
 type AgentSpec struct {
 	URL string `yaml:"url"`
+	AHPHost string `yaml:"ahp_host"`
+	AHPChat string `yaml:"ahp_chat"`
 	Runtime string `yaml:"runtime"`
 	Cwd string `yaml:"cwd"`
 	TokenFile string `yaml:"token_file"`
@@ -80,7 +83,11 @@ func (r Registry) Validate()error{
 	for _,id:=range r.ids(){
 		s:=r.Agents[id]
 		if !validID.MatchString(id){return fmt.Errorf("registry.agents.%q: invalid agent ID",id)}
-		if s.Runtime!=""{
+		if s.AHPHost!=""||s.AHPChat!=""{
+			if s.URL!=""||s.Runtime!=""||s.Cwd!=""{return fmt.Errorf("registry.agents.%s: ahp_host/ahp_chat exclude url/runtime/cwd",id)}
+			if _,err:=ahp.Address(s.AHPHost,s.AHPChat);err!=nil{return fmt.Errorf("registry.agents.%s: %w",id,err)}
+			if s.OutboundTokenFile!=""&&!strings.HasPrefix(s.AHPHost,"wss://"){return fmt.Errorf("registry.agents.%s: AHP outbound_token_file requires wss",id)}
+		}else if s.Runtime!=""{
 			if s.URL!=""||s.OutboundTokenFile!=""||!filepath.IsAbs(s.Cwd){return fmt.Errorf("registry.agents.%s: runtime requires absolute cwd and excludes url/outbound_token_file",id)}
 			if _,ok:=r.Runtimes[s.Runtime];!ok{return fmt.Errorf("registry.agents.%s: unknown runtime %s",id,s.Runtime)}
 			used[s.Runtime]=true
@@ -131,7 +138,9 @@ func (r Registry) OutboundTokenFiles(existing map[string]string)(map[string]stri
 	for _,id:=range r.ids(){
 		f:=r.Agents[id].OutboundTokenFile
 		if f==""{continue}
-		u,err:=security.ParseHTTPURL(r.Agents[id].URL)
+		raw:=r.Agents[id].URL
+		if r.Agents[id].AHPHost!=""{raw="https://"+strings.TrimPrefix(r.Agents[id].AHPHost,"wss://");if !strings.HasPrefix(r.Agents[id].AHPHost,"wss://"){return nil,fmt.Errorf("registry.agents.%s: AHP outbound_token_file requires wss",id)}}
+		u,err:=security.ParseHTTPURL(raw)
 		if err!=nil||u.Scheme!="https"{return nil,fmt.Errorf("registry.agents.%s: outbound_token_file requires a valid HTTPS url",id)}
 		if err=security.MergeOutboundTokenFile(out,security.HTTPOrigin(u),f);err!=nil{return nil,fmt.Errorf("registry.agents.%s: %w",id,err)}
 	}
@@ -157,6 +166,12 @@ func (b *Bus) ApplyRegistry(ctx context.Context,r Registry)error{
 		a,err:=b.Agent(id)
 		if errors.Is(err,ErrNotFound){continue}
 		if err!=nil{return err}
+		if r.Agents[id].AHPHost!=""{
+			address,err:=ahp.Address(r.Agents[id].AHPHost,r.Agents[id].AHPChat)
+			if err!=nil||a.Protocol!="ahp"||a.CardURL!=address||a.Endpoint!=address{return fmt.Errorf("registry.agents.%s: refusing to retarget existing agent",id)}
+			existing[id]=true
+			continue
+		}
 		if r.Agents[id].Runtime!=""{
 			spec:=r.Agents[id]
 			cwd,err:=filepath.EvalSymlinks(spec.Cwd)
@@ -180,8 +195,13 @@ func (b *Bus) ApplyRegistry(ctx context.Context,r Registry)error{
 		if existing[id]{continue}
 		if r.Agents[id].Runtime!=""{return fmt.Errorf("registry.agents.%s: ACP binding must be provisioned during configured startup",id)}
 		c,cancel:=context.WithTimeout(ctx,b.cfg.Timeout)
-		_,err:=b.Register(c,id,r.Agents[id].URL);cancel()
-		if err!=nil{return fmt.Errorf("registry.agents.%s: cannot register %s (start the endpoint first, then restart): %w",id,r.Agents[id].URL,err)}
+		var err error
+		if r.Agents[id].AHPHost!=""{
+			address,_:=ahp.Address(r.Agents[id].AHPHost,r.Agents[id].AHPChat)
+			_,err=b.register(c,id,"ahp",address)
+		}else{_,err=b.Register(c,id,r.Agents[id].URL)}
+		cancel()
+		if err!=nil{return fmt.Errorf("registry.agents.%s: cannot register (start the endpoint first, then restart): %w",id,err)}
 	}
 	for _,kind:=range []string{"group","pool"}{
 		m:=r.Groups;if kind=="pool"{m=r.Pools}
