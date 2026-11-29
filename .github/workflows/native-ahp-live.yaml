@@ -141,5 +141,10 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Anonymous Kilo provider and native Pi execution
+      - name: Anonymous Kilo provider tool-call round trip
+        id: provider
+        run: bash tests/ahpinterop/ahpd.sh provider
+      - name: Real native Pi and Agentiplex execution
+        # Independent evidence even if the provider tool-call assertion fails.
+        if: ${{ !cancelled() && (steps.provider.outcome == 'success' || steps.provider.outcome == 'failure') }}
         run: bash tests/ahpinterop/ahpd.sh live

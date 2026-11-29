@@ -55,13 +55,15 @@ The npm install must resolve the exact requested versions; no version fallback.
   two actual model requests without authorization headers.
 - ahpd-pi-live runs on manual dispatch and temporarily on the PR5a
   foundation branch's pull requests. The same test runs against Kilo
-  Gateway's documented anonymous endpoint. First probe one real function
-  call and a streamed response consuming its tool result. The fixed default
+  Gateway's documented anonymous endpoint. Two separately reported steps probe a real function
+  call with exact required arguments and streamed tool-result response, then
+  exercise the real native host even if the probe fails. Both must pass. The fixed default
   model is nvidia/nemotron-3.5-super-vl:free; an explicitly free model can be
   selected with AHP_KILO_MODEL for local experiments. No paid fallback,
   provider token, retry or quota skip. Provider failures fail the experiment.
 - Local invocation: bash tests/ahpinterop/ahpd.sh contract or live. The
-  script uses a disposable configuration, installs only pinned top-level
+  provider probe is run separately with bash tests/ahpinterop/ahpd.sh provider.
+  The host script uses a disposable configuration, installs only pinned top-level
   npm packages, builds the existing binaries and cleans up on exit. No Go
   module or production code changes. The model fixture is not a host or
   protocol replacement.
@@ -76,3 +78,12 @@ or another independent native AHP harness is verified with authenticated
 Agentiplex calls. No custom identity bridge or shell-based substitute.
 Upstream source: https://github.com/ahpio/ahpd/blob/97eb3755e2695fd7e10153dd2dcd91c1664eae5b/packages/agent-pi/src/session.ts
 Provider docs: https://kilo.ai/docs/gateway/authentication
+
+First live run 46267567741 / job 141360890861 (133a718): anonymous Kilo
+returned the expected tool identity but failed the empty-object argument
+assertion; the exact returned argument shape was not logged. The real host
+step did not run. The deterministic ahpd/Pi gate passed (2.97s), and all
+three existing AHP tests passed. Use an explicit required key argument
+instead of an empty schema in the next experiment, retaining strict checks
+and bounded shape diagnostics. Run both live steps independently, without
+ignoring failure, retries or quota skips.

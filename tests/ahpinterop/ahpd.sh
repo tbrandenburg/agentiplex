@@ -2,7 +2,7 @@
 # Test-only, private configuration and pinned npm package versions.
 set -euo pipefail
 mode="${1:-}"
-case "$mode" in contract|live) ;; *) echo "usage: $0 contract|live" >&2; exit 2;; esac
+case "$mode" in contract|live|provider) ;; *) echo "usage: $0 contract|live|provider" >&2; exit 2;; esac
 repo="$(cd "$(dirname "$0")/../.." && pwd)"
 cd "$repo"
 scratch="$(mktemp -d)"
@@ -14,8 +14,10 @@ export AHPD_TEST_BIN="$AHPD_TEST_CONFIG_HOME/ahpd/node_modules/.bin/ahpd"
 export AHPD_TEST_DAEMON="$scratch/agentiplexd"
 export AHPD_TEST_CLI="$scratch/agentiplex"
 mkdir -p "$AHPD_TEST_CONFIG_HOME/ahpd"
-if [[ "$mode" == live ]]; then
+if [[ "$mode" == provider ]]; then
+  export AHPD_TEST_MODE=live
   (cd tests/ahpinterop && go test -mod=readonly -count=1 -v -timeout 4m -run '^TestKiloAnonymousInference$')
+  exit
 fi
 npm install --prefix "$AHPD_TEST_CONFIG_HOME/ahpd" --no-audit --no-fund --save-exact \
   "@ahpd/server@$version" "@ahpd/agent-pi@$version" "@ahpd/sdk@$version"

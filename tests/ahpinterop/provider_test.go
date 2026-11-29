@@ -53,7 +53,7 @@ type kiloCompletion struct {
 }
 
 // No bearer, fallback, private data or retry. A provider failure fails this
-// manual experiment; it does not weaken the deterministic contract.
+// experiment; it does not weaken the deterministic contract.
 func TestKiloAnonymousInference(t *testing.T) {
 	if os.Getenv("AHPD_TEST_MODE") != "live" {
 		t.Skip("manual free-provider experiment")
@@ -86,16 +86,19 @@ func TestKiloAnonymousInference(t *testing.T) {
 		"type": "function",
 		"function": map[string]any{
 			"name": "read_marker",
-			"description": "Read the synthetic foundation marker.",
+			"description": "Read the synthetic marker identified by key foundation.",
 			"parameters": map[string]any{
 				"type": "object",
-				"properties": map[string]any{},
+				"properties": map[string]any{
+					"key": map[string]any{"type": "string", "enum": []string{"foundation"}},
+				},
+				"required": []string{"key"},
 				"additionalProperties": false,
 			},
 		},
 	}}
 	messages := []any{map[string]any{
-		"role": "user", "content": "Call read_marker exactly once. After receiving its result, reply only with that result.",
+		"role": "user", "content": "Call read_marker exactly once with the argument key set to foundation. After receiving its result, reply only with that result.",
 	}}
 	resp := req(map[string]any{
 		"model": model, "messages": messages, "tools": tools,
@@ -116,11 +119,17 @@ func TestKiloAnonymousInference(t *testing.T) {
 	if call.ID == "" || call.Type != "function" || call.Function.Name != "read_marker" {
 		t.Fatal("unexpected function identity")
 	}
+	// Nonempty, explicit required arguments mirror real MCP tool schemas.
+	// Never normalize or supply missing arguments on the model's behalf.
 	var args map[string]any
-	check(t, json.Unmarshal([]byte(call.Function.Arguments), &args))
-	if args == nil || len(args) != 0 {
-		t.Fatal("unexpected function arguments")
+	if err := json.Unmarshal([]byte(call.Function.Arguments), &args); err != nil {
+		t.Fatalf("function arguments not valid JSON object: %v", err)
 	}
+	if len(args) != 1 || args["key"] != "foundation" {
+		t.Fatalf("function argument mismatch: expected exactly key=foundation; fields=%d, keyMatches=%t, null=%t",
+			len(args), args["key"] == "foundation", args == nil)
+	}
+	t.Log("anonymous Kilo returned a function call with exact required arguments")
 	marker := fmt.Sprintf("foundation-%d", time.Now().UnixNano())
 	messages = append(messages,
 		map[string]any{"role": "assistant", "content": first.Choices[0].Message.Content, "tool_calls": []kiloToolCall{call}},
@@ -162,7 +171,7 @@ func TestKiloAnonymousInference(t *testing.T) {
 	}
 	check(t, scan.Err())
 	if !done || !stopped || strings.TrimSpace(output.String()) != marker {
-		t.Fatal("stream did not return the exact tool result with a terminal stop")
+		t.Fatalf("stream did not return exact tool result: done=%t stop=%t outputBytes=%d expectedBytes=%d", done, stopped, len(output.String()), len(marker))
 	}
 	t.Logf("anonymous Kilo inference verified: %s; function call and streamed tool-result round trip", model)
 }
