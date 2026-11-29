@@ -21,7 +21,8 @@ if [[ "$mode" == provider ]]; then
   exit
 fi
 npm install --prefix "$AHPD_TEST_CONFIG_HOME/ahpd" --no-audit --no-fund --save-exact \
-  "@ahpd/server@$version" "@ahpd/agent-pi@$version" "@ahpd/sdk@$version"
+  "@ahpd/server@$version" "@ahpd/agent-pi@$version" "@ahpd/sdk@$version" \
+  "@earendil-works/pi-coding-agent@1.7.0" "@earendil-works/pi-ai@1.7.0" "pi-mcp-adapter@7.0.1"
 npm ls --prefix "$AHPD_TEST_CONFIG_HOME/ahpd" --depth=0
 npm ls --prefix "$AHPD_TEST_CONFIG_HOME/ahpd" @earendil-works/pi-coding-agent @earendil-works/pi-ai
 test -x "$AHPD_TEST_BIN"

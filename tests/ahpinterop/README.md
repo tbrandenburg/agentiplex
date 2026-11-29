@@ -101,3 +101,20 @@ final answer). The live mode uses the same scenario and fixed Kilo model.
 This is experimental until both CI gates pass. No multi-chat credential
 isolation claim, no production changes and no real-model claim for the
 simulated A2A recipient. Resolved Pi versions are logged by npm ls.
+
+The configuration-only run 46274421542 established Pi 1.7.0 resolves and
+native AHP direct execution still passes, but the scripted provider did
+not see the native mcp__agentiplex__put_state tool. The separate real Kilo
+provider probe passed (1.92s); live native collaboration failed its
+assertion. The embedded SDK constructs a resource loader without the CLI's
+built-in extension factories, so plain mcp.json cannot prove discovery.
+
+Try the existing pi-mcp-adapter 7.0.1 (upstream tag v7.0.1, commit
+0beff98460567cd228ae08d99db5f169a1ad3034) as a user-level extension, pinning
+the now-observed Pi 1.7.0 versions too. Its registered native mcp tool
+lazily discovers and invokes the configured remote server; the scripted
+provider selects that tool, never makes the MCP request itself. Expose
+only the two test operations, disable built-in filesystem/shell tools
+and extension-driven installation/script saving, use explicit CA
+verification. The AHP host and all production Agentiplex code remain
+unchanged. No claim of success until CI proves it.

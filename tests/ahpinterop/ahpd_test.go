@@ -30,8 +30,7 @@ const directMarker = "native-pi-foundation-direct"
 const daemonMarker = "native-pi-foundation-daemon"
 const handoverKey = "native-pi-foundation-handover"
 const handoverText = "native Pi review approved"
-const putTool = "mcp__agentiplex__put_state"
-const sendTool = "mcp__agentiplex__send_message"
+const mcpTool = "mcp"
 
 // Only inference is scripted. All native runtime and delivery boundaries
 // remain real and unchanged.
@@ -100,25 +99,25 @@ func piFixture(t *testing.T) (*httptest.Server, *atomic.Int32) {
 					if message.Role == "tool" { results++ }
 				}
 				if results < 2 {
-					name := putTool
+					name := "put_state"
 					args := map[string]any{"namespace": "pi-foundation", "key": "verdict", "value": "approved", "revision": 0}
 					if results == 1 {
-						name = sendTool
+						name = "send_message"
 						args = map[string]any{"target": "architect", "text": handoverText, "idempotencyKey": handoverKey}
 					}
 					available := false
 					for _, tool := range body.Tools {
-						if tool.Function.Name == name { available = true }
+						if tool.Function.Name == mcpTool { available = true }
 					}
 					if !available {
-						t.Errorf("native Pi model did not receive configured MCP tool %s", name)
+						t.Error("native Pi model did not receive installed MCP extension tool")
 						http.Error(w, "required tool not exposed", http.StatusBadRequest)
 						return
 					}
-					raw, _ := json.Marshal(args)
+					raw, _ := json.Marshal(map[string]any{"server": "agentiplex", "tool": name, "args": args})
 					write(map[string]any{"role": "assistant", "tool_calls": []any{map[string]any{
 						"index": 0, "id": fmt.Sprintf("foundation-call-%d", results), "type": "function",
-						"function": map[string]string{"name": name, "arguments": string(raw)},
+						"function": map[string]string{"name": mcpTool, "arguments": string(raw)},
 					}}}, nil)
 					write(map[string]any{}, "tool_calls")
 					fmt.Fprint(w, "data: [DONE]\n\n")
@@ -159,6 +158,7 @@ func startFoundationProcess(t *testing.T, ctx context.Context, logPath string, e
 	check(t, err)
 	cmd := exec.CommandContext(ctx, name, args...)
 	cmd.Env = env
+	cmd.Dir = filepath.Dir(logPath)
 	cmd.Stdout, cmd.Stderr = log, log
 	check(t, cmd.Start())
 	t.Cleanup(func() {
@@ -282,12 +282,19 @@ func TestAhpdPiNativeInference(t *testing.T) {
 	if !roots.AppendCertsFromPEM(pem) { t.Fatal("invalid ephemeral CA") }
 	piDir := filepath.Join(root, "pi")
 	check(t, os.Mkdir(piDir, 0700))
-	// User-level native Pi configuration, not a custom extension or bridge.
-	jsonFile(t, filepath.Join(piDir, "mcp.json"), map[string]any{
-		"autoEnableCodemode": false,
+	// Embedded Pi does not load its CLI-only built-in MCP extension.
+	// Load the pinned, unmodified upstream Pi MCP extension from the
+	// private user configuration; no project extensions or custom code.
+	extension := filepath.Join(configHome, "ahpd", "node_modules", "pi-mcp-adapter", "index.ts")
+	if _, err := os.Stat(extension); err != nil { t.Fatal("pinned MCP extension missing") }
+	jsonFile(t, filepath.Join(piDir, "settings.json"), map[string]any{
+		"extensions": []string{extension}, "defaultTools": []string{},
+	})
+	jsonFile(t, filepath.Join(piDir, "mcp-adapter.json"), map[string]any{
+		"settings": map[string]any{"allowInstall": false, "allowScriptToolSave": false},
 		"mcpServers": map[string]any{"agentiplex": map[string]any{
-			"type": "http", "url": api+"/mcp", "exposure": "hidden",
-			"toolExposure": map[string]string{"put_state": "direct", "send_message": "direct"},
+			"url": api+"/mcp", "caFile": cert, "toolPrefix": "none",
+			"includeTools": []string{"put_state", "send_message"}, "directTools": false,
 			"headers": map[string]string{"Authorization": "Bearer "+reviewerToken},
 		}},
 	})
@@ -406,7 +413,7 @@ func TestAhpdPiNativeInference(t *testing.T) {
 	var receipt struct {
 		ID string `json:"id"`
 	}
-	check(t, json.Unmarshal(runCLI("send", "reviewer", "Use the native MCP tool "+putTool+" exactly once with namespace pi-foundation, key verdict, value approved, revision 0. After success, call "+sendTool+" exactly once with target architect, text "+handoverText+", idempotencyKey "+handoverKey+". After both succeed reply with exactly "+daemonMarker+". Do not use any other tools.",
+	check(t, json.Unmarshal(runCLI("send", "reviewer", "Use the mcp tool with server agentiplex, tool put_state, args {\"namespace\":\"pi-foundation\",\"key\":\"verdict\",\"value\":\"approved\",\"revision\":0} exactly once. After success use mcp with server agentiplex, tool send_message, args {\"target\":\"architect\",\"text\":\""+handoverText+"\",\"idempotencyKey\":\""+handoverKey+"\"} exactly once. After both succeed reply with exactly "+daemonMarker+". Do not use any other tools.",
 		"--idempotency-key", "foundation-daemon"), &receipt))
 	if receipt.ID == "" {
 		t.Fatal("missing durable delivery receipt")
