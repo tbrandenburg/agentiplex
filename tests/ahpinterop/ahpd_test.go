@@ -233,12 +233,18 @@ func assertNativeTurn(t *testing.T, ctx context.Context, client *ahp.Client, cha
 
 func TestAhpdPiNativeInference(t *testing.T) {
 	mode := os.Getenv("AHPD_TEST_MODE")
-	if mode == "" {
+	if mode == "" || mode == "mixed" {
 		t.Skip("requires dedicated ahpd/Pi gate")
 	}
 	if mode != "contract" && mode != "live" {
 		t.Fatal("unknown AHPD_TEST_MODE")
 	}
+	runFoundation(t, mode)
+}
+
+func runFoundation(t *testing.T, mode string) {
+	t.Helper()
+	mixed := mode == "mixed"
 	bin := os.Getenv("AHPD_TEST_BIN")
 	configHome := os.Getenv("AHPD_TEST_CONFIG_HOME")
 	daemon := os.Getenv("AHPD_TEST_DAEMON")
@@ -270,6 +276,8 @@ func TestAhpdPiNativeInference(t *testing.T) {
 	operatorFile, operatorToken := token("operator")
 	reviewerFile, reviewerToken := token("reviewer")
 	architectFile, _ := token("architect")
+	var developerFile string
+	if mixed { developerFile, _ = token("developer") }
 	cert, key := filepath.Join(secrets, "ca.crt"), filepath.Join(secrets, "server.key")
 	certCmd := exec.Command("openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-sha256", "-days", "1",
 		"-subj", "/CN=localhost", "-addext", "subjectAltName=DNS:localhost,IP:127.0.0.1",
@@ -290,17 +298,25 @@ func TestAhpdPiNativeInference(t *testing.T) {
 	jsonFile(t, filepath.Join(piDir, "settings.json"), map[string]any{
 		"extensions": []string{extension}, "defaultTools": []string{},
 	})
+	piTools := []string{"put_state", "send_message"}
+	if mixed { piTools = append(piTools, "get_state") }
 	jsonFile(t, filepath.Join(piDir, "mcp-adapter.json"), map[string]any{
 		"settings": map[string]any{"allowInstall": false, "allowScriptToolSave": false},
 		"mcpServers": map[string]any{"agentiplex": map[string]any{
 			"url": api+"/mcp", "caFile": cert, "toolPrefix": "none",
-			"includeTools": []string{"put_state", "send_message"}, "directTools": false,
+			"includeTools": piTools, "directTools": false,
 			"headers": map[string]string{"Authorization": "Bearer "+reviewerToken},
 		}},
 	})
 	model, endpoint := defaultKiloModel, kiloBase
 	var calls *atomic.Int32
-	if mode == "contract" {
+	var mixedCalls *mixedInferenceCounts
+	var mixedModelURL string
+	if mixed {
+		fixture, counts := mixedFixture(t)
+		mixedCalls, mixedModelURL = counts, fixture.URL
+		model, endpoint = "fixture-model", fixture.URL+"/v1"
+	} else if mode == "contract" {
 		fixture, count := piFixture(t)
 		calls = count
 		model, endpoint = "fixture-model", fixture.URL+"/v1"
@@ -360,7 +376,11 @@ func TestAhpdPiNativeInference(t *testing.T) {
 	configPath := filepath.Join(root, "agentiplex.yaml")
 	_, receiverPort, err := net.SplitHostPort(receiverAddr)
 	check(t, err)
-	startFoundationProcess(t, ctx, filepath.Join(root, "receiver.log"), env, receiver, "--name", "architect", "--skill", "architecture", "--port", receiverPort)
+	if mixed {
+		startFoundationProcess(t, ctx, filepath.Join(root, "receiver.log"), env, receiver, "--port", receiverPort, "--mcp", api+"/mcp", "--token-file", architectFile, "--ca-file", cert)
+	} else {
+		startFoundationProcess(t, ctx, filepath.Join(root, "receiver.log"), env, receiver, "--name", "architect", "--skill", "architecture", "--port", receiverPort)
+	}
 	receiverReady, stopReceiver := context.WithTimeout(ctx, 15*time.Second)
 	wait(t, receiverReady, func() bool {
 		req, err := http.NewRequestWithContext(receiverReady, http.MethodGet, "http://"+receiverAddr+"/.well-known/agent-card.json", nil)
@@ -373,33 +393,28 @@ func TestAhpdPiNativeInference(t *testing.T) {
 	stopReceiver()
 	config := fmt.Sprintf("server:\n  listen: %q\n  public_url: %q\n  tls_cert_file: %q\n  tls_key_file: %q\nprotocols: {mcp: {enabled: true}}\nbroker: {storage: %q}\nsecurity: {operator_token_file: %q}\nobservability: {dashboard: false}\nregistry:\n  health_interval: 0s\n  agents:\n    reviewer: {ahp_host: %q, ahp_chat: %q, token_file: %q}\n    architect: {url: %q, token_file: %q}\ndelivery: {timeout: 30s, retry_delay: 1s, task_poll_interval: 1s}\n",
 		apiAddr, api, cert, key, filepath.Join(root, "jetstream"), operatorFile, "ws://"+address, chat, reviewerFile, "http://"+receiverAddr, architectFile)
+	if mixed { config = mixedRegistry(t, root, config, api, developerFile, mixedModelURL) }
 	check(t, os.WriteFile(configPath, []byte(config), 0600))
-	startFoundationProcess(t, ctx, filepath.Join(root, "daemon.log"), env, daemon, "--config", configPath)
+	daemonProcess := startFoundationProcess(t, ctx, filepath.Join(root, "daemon.log"), env, daemon, "--config", configPath)
 	httpClient := &http.Client{Timeout: 2*time.Second, Transport: &http.Transport{TLSClientConfig: &tls.Config{RootCAs: roots, MinVersion: tls.VersionTLS12}}}
 	defer httpClient.CloseIdleConnections()
-	daemonReady, stop := context.WithTimeout(ctx, 45*time.Second)
-	wait(t, daemonReady, func() bool {
-		req, err := http.NewRequestWithContext(daemonReady, http.MethodGet, api+"/readyz", nil)
-		check(t, err)
-		req.Header.Set("Authorization", "Bearer "+operatorToken)
-		res, err := httpClient.Do(req)
-		if err != nil {
-			return false
-		}
-		res.Body.Close()
-		return res.StatusCode == http.StatusOK
-	})
-	stop()
-	_, sub := subscribeChat(t, ctx, operator, chat)
-	start(t, ctx, operator, sub, operatorID, chat, "foundation-direct",
-		"Without tools, reply with exactly "+directMarker, false)
-	check(t, operator.Unsubscribe(ctx, chat))
-	check(t, operator.Shutdown(ctx))
-	observer := connect(t, ctx, "ws://"+address)
-	initialize(t, ctx, observer, "foundation-observer")
-	assertNativeTurn(t, ctx, observer, chat, "foundation-direct", directMarker, 1)
-	t.Log("native Pi direct turn completed and was observed after disconnect without redispatch")
-
+	waitDaemon := func() {
+		t.Helper()
+		daemonReady, stop := context.WithTimeout(ctx, 120*time.Second)
+		wait(t, daemonReady, func() bool {
+			req, err := http.NewRequestWithContext(daemonReady, http.MethodGet, api+"/readyz", nil)
+			check(t, err)
+			req.Header.Set("Authorization", "Bearer "+operatorToken)
+			res, err := httpClient.Do(req)
+			if err != nil {
+				return false
+			}
+			res.Body.Close()
+			return res.StatusCode == http.StatusOK
+		})
+		stop()
+	}
+	waitDaemon()
 	runCLI := func(args ...string) []byte {
 		t.Helper()
 		cmd := exec.CommandContext(ctx, cli, append([]string{"--server", api, "--token-file", operatorFile, "--ca-file", cert}, args...)...)
@@ -410,6 +425,28 @@ func TestAhpdPiNativeInference(t *testing.T) {
 		}
 		return out
 	}
+	if mixed {
+		check(t, operator.Shutdown(ctx))
+		observer := connect(t, ctx, "ws://"+address)
+		initialize(t, ctx, observer, "mixed-observer")
+		verifyMixedChain(t, ctx, runCLI, observer, chat, mixedCalls, func() {
+			check(t, daemonProcess.Process.Signal(os.Interrupt))
+			check(t, daemonProcess.Wait())
+			startFoundationProcess(t, ctx, filepath.Join(root, "daemon-restarted.log"), env, daemon, "--config", configPath)
+			waitDaemon()
+		})
+		return
+	}
+	_, sub := subscribeChat(t, ctx, operator, chat)
+	start(t, ctx, operator, sub, operatorID, chat, "foundation-direct",
+		"Without tools, reply with exactly "+directMarker, false)
+	check(t, operator.Unsubscribe(ctx, chat))
+	check(t, operator.Shutdown(ctx))
+	observer := connect(t, ctx, "ws://"+address)
+	initialize(t, ctx, observer, "foundation-observer")
+	assertNativeTurn(t, ctx, observer, chat, "foundation-direct", directMarker, 1)
+	t.Log("native Pi direct turn completed and was observed after disconnect without redispatch")
+
 	var receipt struct {
 		ID string `json:"id"`
 	}

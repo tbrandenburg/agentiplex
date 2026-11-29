@@ -2,7 +2,7 @@
 # Test-only, private configuration and pinned npm package versions.
 set -euo pipefail
 mode="${1:-}"
-case "$mode" in contract|live|provider) ;; *) echo "usage: $0 contract|live|provider" >&2; exit 2;; esac
+case "$mode" in contract|live|provider|mixed) ;; *) echo "usage: $0 contract|live|provider|mixed" >&2; exit 2;; esac
 repo="$(cd "$(dirname "$0")/../.." && pwd)"
 cd "$repo"
 scratch="$(mktemp -d)"
@@ -44,5 +44,11 @@ test -x "$AHPD_TEST_BIN"
 make dashboard-assets
 go build -mod=readonly -o "$AHPD_TEST_DAEMON" ./cmd/agentiplexd
 go build -mod=readonly -o "$AHPD_TEST_CLI" ./cmd/agentiplex
-go build -mod=readonly -o "$AHPD_TEST_RECEIVER" ./examples/simulated-agent
-(cd tests/ahpinterop && go test -mod=readonly -race -count=1 -v -timeout 7m -run '^TestAhpdPiNativeInference$')
+if [[ "$mode" == mixed ]]; then
+  test "$(opencode --version)" = 'opencode v2.4.1'
+  go build -mod=readonly -o "$AHPD_TEST_RECEIVER" ./tests/mixedactor
+  (cd tests/ahpinterop && go test -mod=readonly -race -count=1 -v -timeout 8m -run '^TestMixedProtocolCollaboration$')
+else
+  go build -mod=readonly -o "$AHPD_TEST_RECEIVER" ./examples/simulated-agent
+  (cd tests/ahpinterop && go test -mod=readonly -race -count=1 -v -timeout 7m -run '^TestAhpdPiNativeInference$')
+fi
