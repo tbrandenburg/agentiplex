@@ -70,8 +70,12 @@ func TestLiveACPActors(t *testing.T){
 	l.api="https://"+addr
 	// OpenCode runs with its private HOME; trust only the additional local
 	// certificate while preserving provider trust. No insecure TLS override.
-	l.env=append(l.env,"NODE_EXTRA_CA_CERTS="+cert)
-	config:=fmt.Sprintf("server:\n  listen: %q\n  public_url: %q\n  tls_cert_file: %q\n  tls_key_file: %q\nprotocols: {mcp: {enabled: true}}\nobservability: {dashboard: false}\nbroker: {storage: %q}\nsecurity: {operator_token_file: %q}\nruntimes:\n  local:\n    protocol: acp\n    command: [%q, acp]\n    pass_env: [NODE_EXTRA_CA_CERTS]\nregistry:\n  health_interval: 0s\n  agents:\n",addr,l.api,cert,key,filepath.Join(l.run,"jetstream"),filepath.Join(secrets,"operator"),binary)
+	l.env=append(l.env,"NODE_EXTRA_CA_CERTS="+cert,"OPENCODE_LOG_LEVEL=DEBUG")
+	// Test-only exec wrapper redirects native stderr, not ACP stdout. exec
+	// preserves the managed child PID and parent-death behavior.
+	wrapper:=filepath.Join(l.run,"native-acp")
+	if err=os.WriteFile(wrapper,[]byte("#!/bin/sh\nexec \"$@\" 2> \"$HOME/native.stderr.log\"\n"),0700);err!=nil{t.Fatal(err)}
+	config:=fmt.Sprintf("server:\n  listen: %q\n  public_url: %q\n  tls_cert_file: %q\n  tls_key_file: %q\nprotocols: {mcp: {enabled: true}}\nobservability: {dashboard: false}\nbroker: {storage: %q}\nsecurity: {operator_token_file: %q}\nruntimes:\n  local:\n    protocol: acp\n    command: [%q, %q, acp, --print-logs]\n    pass_env: [NODE_EXTRA_CA_CERTS, OPENCODE_LOG_LEVEL]\nregistry:\n  health_interval: 0s\n  agents:\n",addr,l.api,cert,key,filepath.Join(l.run,"jetstream"),filepath.Join(secrets,"operator"),wrapper,binary)
 	workspace:=filepath.Join(l.run,"workspace")
 	if err=os.Mkdir(workspace,0700);err!=nil{t.Fatal(err)}
 	for _,id:=range []string{"lead","expert","critic"}{
@@ -126,10 +130,12 @@ func TestLiveACPActors(t *testing.T){
 // config, prompts, headers, response bodies, or private runtime files.
 func logACPNativeFailure(t *testing.T,root string){
 	t.Helper()
-	count:=0
+	count,files:=0,0
+	seen:=map[string]bool{}
 	_ = filepath.WalkDir(filepath.Join(root,"jetstream","acp"),func(path string,d os.DirEntry,err error)error{
 		if err!=nil||d.IsDir()||!d.Type().IsRegular()||!strings.HasSuffix(path,".log")||count>=40{return nil}
 		f,err:=os.Open(path);if err!=nil{return nil}
+		files++
 		defer f.Close()
 		info,err:=f.Stat();if err!=nil{return nil}
 		if info.Size()>256<<10{_,_=f.Seek(-256<<10,io.SeekEnd)}
@@ -139,10 +145,11 @@ func logACPNativeFailure(t *testing.T,root string){
 			lower:=strings.ToLower(line)
 			// Emit categories, not arbitrary native text that might include a
 			// provider secret. ACP numeric error codes are in the receipt.
-			for _,marker:=range []string{"certificate","self signed","unable to verify","connection refused","econnrefused","401 unauthorized","403 forbidden","invalid config","invalid schema","provider.auth","provider.api","provider.error","mcp connection failed","no primary agents","rate limit","too many requests","tool not found","permission denied"}{
-				if strings.Contains(lower,marker){t.Logf("native diagnostic: %s (%s)",marker,filepath.Base(path));count++;break}
+			for _,marker:=range []string{"certificate","self signed","unable to verify","connection refused","econnrefused","401 unauthorized","403 forbidden","invalid config","invalid schema","provider.auth","provider.invalid-request","provider.no-route","provider.internal","provider.transport","provider.free-limit","provider.rate-limit","mcp connection failed","mcp connected","mcp session expired","failed to reload mcp","no primary agents","no models","agent not found","model not found","rate limit","too many requests","free usage limit","tool not found","permission denied","permission.rejected","invalid tool","invalid argument","context length","bad request","status=400","status=401","status=403","status=429","status=500","request timeout","internal service failure","fetch failed","tool.execution"}{
+				if strings.Contains(lower,marker)&&!seen[marker]{t.Logf("native diagnostic: %s",marker);seen[marker]=true;count++}
 			}
 		}
 		return nil
 	})
+	t.Logf("native diagnostic scan: %d log files, %d distinct categories",files,count)
 }
