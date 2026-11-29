@@ -26,6 +26,12 @@ type AgentSpec struct {
 	Cwd string `yaml:"cwd"`
 	TokenFile string `yaml:"token_file"`
 	OutboundTokenFile string `yaml:"outbound_token_file"`
+	Registration RegistrationSpec `yaml:"registration"`
+}
+
+// RegistrationSpec limits the number of live registrations owned by a named agent.
+type RegistrationSpec struct {
+	MaxAgents int `yaml:"max_agents"`
 }
 
 // Registry is the optional declarative startup provisioning (additive, never a deletion list).
@@ -83,6 +89,7 @@ func (r Registry) Validate()error{
 	for _,id:=range r.ids(){
 		s:=r.Agents[id]
 		if !validID.MatchString(id){return fmt.Errorf("registry.agents.%q: invalid agent ID",id)}
+		if s.Registration.MaxAgents<0{return fmt.Errorf("registry.agents.%s.registration.max_agents: must be nonnegative",id)}
 		if s.AHPHost!=""||s.AHPChat!=""{
 			if s.URL!=""||s.Runtime!=""||s.Cwd!=""{return fmt.Errorf("registry.agents.%s: ahp_host/ahp_chat exclude url/runtime/cwd",id)}
 			if _,err:=ahp.Address(s.AHPHost,s.AHPChat);err!=nil{return fmt.Errorf("registry.agents.%s: %w",id,err)}

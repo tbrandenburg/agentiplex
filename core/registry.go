@@ -32,18 +32,33 @@ func(b *Bus) Register(ctx context.Context,id,url string)(Agent,error){
 }
 
 func(b *Bus) register(ctx context.Context,id,protocol,address string)(Agent,error){
+	return b.registerOwned(ctx,id,protocol,address,"")
+}
+
+func(b *Bus) registerOwned(ctx context.Context,id,protocol,address,owner string)(Agent,error){
 	if !validID.MatchString(id){return Agent{},fmt.Errorf("%w: invalid agent ID",ErrInvalid)}
+	if owner!=""{
+		b.mu.Lock()
+		a,found,err:=b.checkRegistration(id,address,owner)
+		b.mu.Unlock()
+		if err!=nil||found{return a,err}
+	}
 	info,ref,err:=b.resolve(ctx,protocol,address)
 	if err!=nil{return Agent{},fmt.Errorf("%w: agent resolution or validation failed: %v",ErrInvalid,err)}
 	now:=time.Now().UTC()
-	a:=Agent{ID:id,Protocol:ref.protocol,CardURL:ref.address,Endpoint:ref.target,Capacity:ref.capacity,Metadata:&info.Metadata,UpdatedAt:now,Reachability:"reachable",ObservedAt:&now}
+	a:=Agent{ID:id,RegisteredBy:owner,Protocol:ref.protocol,CardURL:ref.address,Endpoint:ref.target,Capacity:ref.capacity,Metadata:&info.Metadata,UpdatedAt:now,Reachability:"reachable",ObservedAt:&now}
 	if ref.protocol=="a2a"{a.Card=info.Native}
 	raw,err:=json.Marshal(a);if err!=nil{return Agent{},err}
 	b.mu.Lock();defer b.mu.Unlock()
+	if err=ctx.Err();err!=nil{return Agent{},err}
+	if owner!=""{
+		old,found,err:=b.checkRegistration(id,address,owner)
+		if err!=nil||found{return old,err}
+	}
 	_,err=b.store.Registry.Create(id,raw)
 	if errors.Is(err,nats.ErrKeyExists){return Agent{},ErrConflict}
 	if err!=nil{return Agent{},err}
-	b.emit("agent.registered",id,"","")
+	b.emit("agent.registered",id,"",owner)
 	return a,nil
 }
 

@@ -94,9 +94,16 @@ func (b *Bus) observeAgents(ctx context.Context){
 // change an admitted recipient snapshot. Historical terminal deliveries and
 // application state remain inspectable. Collections must be edited first.
 func (b *Bus) RemoveAgent(ctx context.Context,id string)error{
+	return b.removeAgent(ctx,id,"")
+}
+
+func (b *Bus) removeAgent(ctx context.Context,id,owner string)error{
 	if !validID.MatchString(id){return ErrInvalid}
 	b.mu.Lock();defer b.mu.Unlock()
-	_,rev,err:=read[Agent](b.store.Registry,id);if err!=nil{return err}
+	a,rev,err:=read[Agent](b.store.Registry,id);if err!=nil{return err}
+	if owner!=""{
+		if _,declared:=b.registrationLimits[id];declared||a.RegisteredBy!=owner{return ErrRegistrationDenied}
+	}
 	for _,kind:=range []string{"group","pool"}{
 		cs,err:=b.Collections(kind);if err!=nil{return err}
 		for _,c:=range cs{for _,member:=range c.Members{if member==id{return fmt.Errorf("%w: agent belongs to %s %s",ErrConflict,kind,c.ID)}}}
@@ -107,13 +114,14 @@ func (b *Bus) RemoveAgent(ctx context.Context,id string)error{
 		d,err:=b.rawDelivery(key);if err!=nil{return err}
 		if d.Kind=="broadcast"{d,err=b.broadcastView(d);if err!=nil{return err}}
 		if !pendingState(d.State){continue}
-		if ((d.Kind==""||d.Kind=="until-done")&&d.Target==id)||d.AssignedAgent==id{return fmt.Errorf("%w: pending delivery %s",ErrConflict,d.ID)}
+		if ((d.Kind==""||d.Kind=="until-done")&&d.Target==id)||d.AssignedAgent==id||(owner!=""&&d.Caller==id){return fmt.Errorf("%w: pending delivery %s",ErrConflict,d.ID)}
 		for _,member:=range d.Members{if member==id{return fmt.Errorf("%w: pending recipient snapshot %s",ErrConflict,d.ID)}}
 	}
+	if err=ctx.Err();err!=nil{return err}
 	if err=b.store.Registry.Delete(id,nats.LastRevision(rev));err!=nil{
 		if errors.Is(err,nats.ErrKeyRevisionMismatch){return ErrConflict}
 		return err
 	}
-	b.emit("agent.removed",id,"","")
+	b.emit("agent.removed",id,"",owner)
 	return nil
 }

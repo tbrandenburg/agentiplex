@@ -15,6 +15,7 @@ type Agent struct {
 	Reachability string `json:"reachability,omitempty"`
 	ObservedAt *time.Time `json:"observedAt,omitempty"`
 	ID string `json:"id"`
+	RegisteredBy string `json:"registeredBy,omitempty"` // authenticated delegated creator; empty for operator registrations
 	Protocol string `json:"protocol,omitempty"`
 	ACP *ACPBinding `json:"acp,omitempty"` // local session provisioning, not a second registry
 	CardURL string `json:"cardUrl"` // registration address (legacy JSON name)
