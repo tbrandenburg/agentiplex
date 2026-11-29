@@ -53,7 +53,12 @@ jobs:
           go mod tidy
           git diff --exit-code -- go.mod go.sum
           go list -m github.com/microsoft/agent-host-protocol/clients/go
-      - name: Native AHP interoperability (no inference credentials)
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Generate Agentiplex dashboard assets
+        run: make dashboard-assets
+      - name: Native AHP interoperability and daemon execution (no inference credentials)
         shell: bash
         run: |
           set -euo pipefail
@@ -62,8 +67,12 @@ jobs:
           fixture_pid=
           host_pid=
           cleanup() {
+            status=$?
             if [[ -n "$host_pid" ]]; then kill "$host_pid" 2>/dev/null || true; wait "$host_pid" || true; fi
             if [[ -n "$fixture_pid" ]]; then kill "$fixture_pid" 2>/dev/null || true; wait "$fixture_pid" || true; fi
+            if [[ "$status" != 0 ]]; then
+              cat "$scratch/fixture.log" "$scratch/host.log" 2>/dev/null || true
+            fi
             rm -rf "$scratch"
           }
           trap cleanup EXIT
@@ -87,9 +96,9 @@ jobs:
             sleep 0.2
           done
           grep -Fq 'AHP WebSocket:' "$scratch/host.log"
-          cd tests/ahpinterop
-          AHP_TEST_URL=ws://127.0.0.1:18787/ahp AHP_TEST_WORKSPACE="$scratch/workspace" \
-            go test -mod=readonly -race -count=1 -v -timeout 3m ./...
+          export AHP_TEST_URL=ws://127.0.0.1:18787/ahp AHP_TEST_WORKSPACE="$scratch/workspace"
+          (cd tests/ahpinterop && go test -mod=readonly -race -count=1 -v -timeout 3m ./...)
+          AGENTIPLEX_LIVE_AHP=1 go test -mod=readonly -race -count=1 -v -timeout 8m ./tests/integration -run '^TestDaemonNativeAHP$'
       - name: Preserve resolved test dependency manifest
         if: always()
         uses: actions/upload-artifact@v4

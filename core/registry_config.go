@@ -201,7 +201,7 @@ func (b *Bus) ApplyRegistry(ctx context.Context,r Registry)error{
 			_,err=b.register(c,id,"ahp",address)
 		}else{_,err=b.Register(c,id,r.Agents[id].URL)}
 		cancel()
-		if err!=nil{return fmt.Errorf("registry.agents.%s: cannot register %s (start the endpoint first, then restart): %w",id,r.Agents[id].URL,err)}
+		if err!=nil{return fmt.Errorf("registry.agents.%s: cannot register (start the endpoint first, then restart): %w",id,err)}
 	}
 	for _,kind:=range []string{"group","pool"}{
 		m:=r.Groups;if kind=="pool"{m=r.Pools}
