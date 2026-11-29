@@ -109,6 +109,11 @@ func runNativeACPActors(t *testing.T,scripted bool){
 				"type":"remote","url":l.api+"/mcp","oauth":false,"codemode":false,"protocol":"auto","headers":map[string]string{"Authorization":"Bearer {file:"+filepath.Join(secrets,id)+"}"},
 			}}},
 		}
+		if !scripted&&*liveModel!=""{
+			provider,model,ok:=strings.Cut(*liveModel,"/")
+			if !ok||provider==""||model==""{t.Fatal("model must be provider/model")}
+			native["model"]=map[string]string{"providerID":provider,"model":model}
+		}
 		if scripted{
 			native["model"]="mock/m"
 			native["providers"]=map[string]any{"mock":map[string]any{"package":"@opencode/ai/providers/openai-compatible","settings":map[string]string{"baseURL":modelURL+"/v1","apiKey":"synthetic"},"models":map[string]any{"m":map[string]any{}}}}
