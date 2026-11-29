@@ -61,6 +61,7 @@ func openBus(ctx context.Context,cfg Config,adapters map[string]execution.Adapte
 	b:=&Bus{cfg:cfg,store:s,adapters:adapters,ctx:ctx,cancel:cancel,poolConsumers:map[string]*nats.Subscription{},poolCursor:map[string]int{},inflight:map[string]bool{},followWake:make(chan struct{},1)}
 	if err=b.restorePools();err!=nil{b.Close();return nil,err}
 	if reg!=nil{
+		if err=b.configureAHP(*reg);err!=nil{b.Close();return nil,err}
 		if err=b.configureACP(ctx,*reg);err!=nil{b.Close();return nil,err}
 		if err=b.ApplyRegistry(ctx,*reg);err!=nil{b.Close();return nil,err}
 	}

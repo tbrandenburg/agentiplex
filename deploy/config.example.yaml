@@ -26,6 +26,10 @@ registry:
   #     url: https://architect.example.org
   #     token_file: /run/secrets/agent-architect
   #     outbound_token_file: /run/secrets/architect-recipient # sent to this HTTPS origin only
+  #   reviewer:
+  #     ahp_host: ws://127.0.0.1:8787/ahp # existing external host, plaintext only on numeric loopback
+  #     ahp_chat: ahp-chat:/existing-chat-id # exact native chat URI, no auto creation
+  #     # token_file: /run/secrets/agent-reviewer # inbound Agentiplex identity, separate from host credentials
   # groups:
   #   engineering: [pm, architect]
   # pools:
