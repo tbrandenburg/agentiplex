@@ -33,7 +33,7 @@ type Bus struct {
 
 // Open starts the worker. One active daemon per namespace is supported in v0.1.
 func Open(ctx context.Context,cfg Config)(*Bus,error){
-	return openWithAdapters(ctx,cfg,nil)
+	return openBus(ctx,cfg,nil,&Registry{})
 }
 
 // OpenConfigured restores and provisions all static agents before delivery workers start.

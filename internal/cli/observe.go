@@ -54,7 +54,7 @@ func waitAndPrint(c *cobra.Command,r *remote,id string,raw bool)error{
 		}
 		if len(d.Result)>0{
 			text:=resultText(d.Result)
-			if d.Protocol=="acp"{var native struct{Text string};if json.Unmarshal(d.Result,&native)==nil{text=native.Text}}
+			if d.Protocol=="acp"{var native struct{Text string};if json.Unmarshal(d.Result,&native)==nil&&native.Text!=""{text=native.Text}}
 			if text!=""{if _,err=fmt.Fprintln(out,"\n"+safeText(text));err!=nil{return err}}else{
 				if _,err=fmt.Fprintln(out,string(d.Result));err!=nil{return err}
 			}

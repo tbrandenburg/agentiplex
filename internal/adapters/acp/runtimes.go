@@ -33,3 +33,11 @@ func (r Runtimes) Observe(ctx context.Context,ref execution.Ref)(*execution.Resu
 	return nil,execution.ErrLost
 }
 func (r Runtimes) Close(){for _,rt:=range r{rt.Close()}}
+
+func (r Runtimes) Block(target string){
+	if rt:=r.runtime(target);rt!=nil{
+		rt.mu.Lock()
+		defer rt.mu.Unlock()
+		if s:=rt.sessions[target];s!=nil{s.blocked=true}
+	}
+}

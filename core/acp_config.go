@@ -24,7 +24,7 @@ var envName = regexp.MustCompile("^[A-Za-z_][A-Za-z0-9_]*$")
 func validEnvName(s string)bool{return envName.MatchString(s)}
 func reservedRuntimeEnv(s string)bool{
 	u:=strings.ToUpper(s)
-	return strings.HasPrefix(u,"AGENTIPLEX_")||strings.HasPrefix(u,"NATS_")||strings.HasPrefix(u,"XDG_")||u=="HOME"||u=="PATH"||u=="TMPDIR"||u=="LD_PRELOAD"||u=="LD_LIBRARY_PATH"||u=="BASH_ENV"||u=="ENV"
+	return strings.HasPrefix(u,"AGENTIPLEX_")||strings.HasPrefix(u,"NATS_")||strings.HasPrefix(u,"XDG_")||u=="HOME"||u=="PATH"||u=="TMPDIR"||u=="USER"||u=="LANG"||u=="LC_ALL"||strings.HasPrefix(u,"GIT_CONFIG_")||u=="GIT_TERMINAL_PROMPT"||u=="LD_PRELOAD"||u=="LD_LIBRARY_PATH"||u=="BASH_ENV"||u=="ENV"
 }
 
 func runtimeEnvironment(home string,pass []string)([]string,error){
@@ -102,7 +102,7 @@ func (b *Bus) configureACP(ctx context.Context,reg Registry)error{
 	for _,a:=range agents{
 		existing[a.ID]=a
 		if a.ACP==nil{
-			if reg.Agents[a.ID].Runtime!=""{return fmt.Errorf("agent %s: refusing to retarget persisted A2A registration",a.ID)}
+			if spec,ok:=reg.Agents[a.ID];ok&&(spec.Runtime!=""||protocolOf(a.Protocol)!="a2a"||!sameCard(spec.URL,a.CardURL)){return fmt.Errorf("agent %s: refusing to retarget persisted A2A registration",a.ID)}
 			continue
 		}
 		spec,ok:=reg.Agents[a.ID]
@@ -110,19 +110,17 @@ func (b *Bus) configureACP(ctx context.Context,reg Registry)error{
 	}
 	// Accepted/attempting ACP v1 turns cannot be recovered from session/load.
 	// Quarantine their session durably before any queued work can run.
-	for _,a:=range agents{
-		if a.ACP==nil||a.ACP.Blocked!=""{continue}
-		keys,err:=keys(b.store.Deliveries);if err!=nil{return err}
-		for _,key:=range keys{
-			d,err:=b.rawDelivery(key);if err!=nil{return err}
-			if d.Protocol=="acp"&&d.Endpoint==a.Endpoint&&(d.State=="attempting"||d.State=="accepted"||d.State=="uncertain"){
-				a.ACP.Blocked="previous ACP turn outcome unknown; operator reconciliation required"
-				a.Reachability="unreachable"
-				if err=b.writeACPAgent(a,false);err!=nil{return err}
-				existing[a.ID]=a
-				break
-			}
-		}
+	deliveryKeys,err:=keys(b.store.Deliveries);if err!=nil{return err}
+	for _,key:=range deliveryKeys{
+		d,err:=b.rawDelivery(key);if err!=nil{return err}
+		if d.Protocol!="acp"||(d.State!="attempting"&&d.State!="accepted"&&d.State!="uncertain"){continue}
+		id:=d.Target;if d.AssignedAgent!=""{id=d.AssignedAgent}
+		a,ok:=existing[id]
+		if !ok||a.ACP==nil||a.ACP.Blocked!=""||a.Endpoint!=d.Endpoint{continue}
+		a.ACP.Blocked="previous ACP turn outcome unknown; operator reconciliation required"
+		a.Reachability="unreachable"
+		if err=b.writeACPAgent(a,false);err!=nil{return err}
+		existing[id]=a
 	}
 	if err=privateDir(root);err!=nil{return err}
 	b.localRuntimes=acp.Runtimes{}
@@ -181,4 +179,23 @@ func (b *Bus) writeACPAgent(a Agent,create bool)error{
 	raw,err:=json.Marshal(a);if err!=nil{return err}
 	if create{_,err=b.store.Registry.Create(a.ID,raw)}else{_,err=b.store.Registry.Put(a.ID,raw)}
 	return err
+}
+
+// Quarantine before settling an ambiguous managed ACP delivery, so retention
+// of old delivery records cannot accidentally make the session usable again.
+// Keep the original reservation until the registry write succeeds.
+func (b *Bus) quarantineACP(d *Delivery)error{
+	if d.Protocol!="acp"||b.localRuntimes==nil{return nil}
+	b.localRuntimes.Block(d.Endpoint)
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	id:=d.Target
+	if d.AssignedAgent!=""{id=d.AssignedAgent}
+	a,err:=b.Agent(id)
+	if errors.Is(err,ErrNotFound){return nil}
+	if err!=nil{return err}
+	if a.ACP==nil||a.Endpoint!=d.Endpoint||a.ACP.Blocked!=""{return nil}
+	a.ACP.Blocked="previous ACP turn outcome unknown; operator reconciliation required"
+	a.Reachability="unreachable"
+	return b.writeACPAgent(a,false)
 }

@@ -158,7 +158,9 @@ func (b *Bus) ApplyRegistry(ctx context.Context,r Registry)error{
 		if errors.Is(err,ErrNotFound){continue}
 		if err!=nil{return err}
 		if r.Agents[id].Runtime!=""{
-			if a.Protocol!="acp"||a.ACP==nil{return fmt.Errorf("registry.agents.%s: refusing to retarget existing agent",id)}
+			spec:=r.Agents[id]
+			cwd,err:=filepath.EvalSymlinks(spec.Cwd)
+			if err!=nil||a.Protocol!="acp"||a.ACP==nil||a.ACP.Runtime!=spec.Runtime||a.ACP.Cwd!=cwd||a.ACP.ConfigHash!=configHash(r.Runtimes[spec.Runtime],cwd){return fmt.Errorf("registry.agents.%s: refusing to retarget existing agent",id)}
 			existing[id]=true
 			continue
 		}

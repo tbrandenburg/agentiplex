@@ -80,3 +80,12 @@ func TestResultTextIgnoresHistoryAndUsesFinalMessage(t *testing.T){
 		if got:=resultText([]byte(tc.raw));got!=tc.want{t.Fatalf("got %q want %q",got,tc.want)}
 	}
 }
+
+func TestWaitNativeACPText(t *testing.T){
+	s:=httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
+		fmt.Fprint(w,`{"id":"receipt","target":"lead","state":"completed","protocol":"acp","result":{"response":{"stopReason":"end_turn"},"text":"ACP answer\u001b[0m"}}`)
+	}))
+	defer s.Close()
+	out,_,err:=runObservationCLI(t,s.URL,"messages","wait","receipt")
+	if err!=nil||!strings.Contains(out,"ACP answer")||strings.Contains(out,"stopReason")||strings.ContainsRune(out,27){t.Fatalf("ACP wait: %q %v",out,err)}
+}
