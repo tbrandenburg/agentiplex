@@ -12,8 +12,8 @@ unmodified upstream AHP host, before adding any production adapter.
 - Workflow: Examples / Live / Native AHP, job ahp-interop.
 
 The small separate Go test module avoids changing production dependencies
-before the protocol proof. Its resolved module manifest is uploaded by CI
-and should be locked in the repository after the first successful resolution.
+before the protocol proof. Its module checksums are committed from the first CI run; subsequent runs
+verify that go mod tidy leaves both manifests unchanged.
 
 The test operator creates two chats in one session; a separate client uses
 only those existing chat URIs. The gate requires protocol negotiation,
@@ -31,5 +31,9 @@ provisioning must not become production provisioning. No production code,
 core abstraction, registry, queue or configuration is changed in PR4a.
 
 Run the exact commands in .github/workflows/native-ahp-live.yaml on a
-disposable workspace. Record actual CI logs and outcomes before treating the
-gate as passed or starting the production adapter.
+disposable workspace. Initial protocol evidence: [CI job 141327988788](https://github.com/tbrandenburg/agentiplex/actions/runs/46257068161/job/141327988788)
+passed TestNativeAHPInterop in 10.37s with no skips on b82ffb7. The host
+negotiated 1.0.0, ran both chats concurrently, rejected a competing start,
+recovered exact turns without redispatch, and honored explicit shell denial.
+This establishes the trusted-loopback protocol path, not authenticated host
+or daemon acceptance. Require fresh CI on the locked manifest.

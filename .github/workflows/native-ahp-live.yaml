@@ -51,6 +51,7 @@ jobs:
         working-directory: tests/ahpinterop
         run: |
           go mod tidy
+          git diff --exit-code -- go.mod go.sum
           go list -m github.com/microsoft/agent-host-protocol/clients/go
       - name: Native AHP interoperability (no inference credentials)
         shell: bash
