@@ -17,7 +17,22 @@ export AHPD_TEST_RECEIVER="$scratch/simulated-agent"
 mkdir -p "$AHPD_TEST_CONFIG_HOME/ahpd"
 if [[ "$mode" == provider ]]; then
   export AHPD_TEST_MODE=live
-  (cd tests/ahpinterop && go test -mod=readonly -count=1 -v -timeout 4m -run '^TestKiloAnonymousInference$')
+  # pipefail preserves any actual test failure; only the exact initial
+  # HTTP 429 skip can suppress the subsequent live native step.
+  (cd tests/ahpinterop && go test -mod=readonly -count=1 -v -timeout 4m -run '^TestKiloAnonymousInference$') | tee "$scratch/provider.log"
+  if grep -Fq 'Kilo initial anonymous probe HTTP 429; live native execution not started' "$scratch/provider.log" &&
+     grep -Fq -- '--- SKIP: TestKiloAnonymousInference ' "$scratch/provider.log"; then
+    echo "Live inference NOT VERIFIED: initial anonymous Kilo HTTP 429."
+    if [[ -n "${GITHUB_OUTPUT:-}" ]]; then
+      echo "rate_limited=true" >> "$GITHUB_OUTPUT"
+    fi
+    if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
+      echo "**Live inference skipped (not verified):** initial anonymous Kilo probe returned HTTP 429. No native turn was submitted. Deterministic contract remains required." >> "$GITHUB_STEP_SUMMARY"
+    fi
+  elif ! grep -Fq -- '--- PASS: TestKiloAnonymousInference ' "$scratch/provider.log"; then
+    echo "Unexpected provider probe outcome" >&2
+    exit 1
+  fi
   exit
 fi
 npm install --prefix "$AHPD_TEST_CONFIG_HOME/ahpd" --no-audit --no-fund --save-exact \

@@ -59,8 +59,10 @@ The npm install must resolve the exact requested versions; no version fallback.
   call with exact required arguments and streamed tool-result response, then
   exercise the real native host even if the probe fails. Both must pass. The fixed default
   model is nvidia/nemotron-3.5-super-vl:free; an explicitly free model can be
-  selected with AHP_KILO_MODEL for local experiments. No paid fallback,
-  provider token, retry or quota skip. Provider failures fail the experiment.
+  selected with AHP_KILO_MODEL for local experiments. No paid fallback, provider token or retry. The only allowed skip is an
+  actual HTTP 429 on the initial anonymous probe before native execution;
+  the native step is then explicitly skipped, not verified. All later
+  failures (including later HTTP 429 or native error) fail the experiment.
 - Local invocation: bash tests/ahpinterop/ahpd.sh contract or live. The
   provider probe is run separately with bash tests/ahpinterop/ahpd.sh provider.
   The host script uses a disposable configuration, installs only pinned top-level
@@ -118,3 +120,13 @@ only the two test operations, disable built-in filesystem/shell tools
 and extension-driven installation/script saving, use explicit CA
 verification. The AHP host and all production Agentiplex code remain
 unchanged. No claim of success until CI proves it.
+
+Rate-limit policy: on unchanged head 0122d23, two full live authenticated
+collaboration passes (jobs 141383491526 and 141384485397) were followed by
+job 141385752757 failing its initial probe with HTTP 429 (0.12s); the
+subsequent native turn ended in an error of unconfirmed cause (17.04s).
+The deterministic contract and existing AHP regressions passed. Only the
+initial HTTP 429 now produces an explicit Go test skip and CI step output;
+no native turn is attempted in that case. No skipping a malformed tool call,
+transport failure, later rate limit, or any native/durable delivery error.
+A skip does not count as a live pass or evidence of provider availability.

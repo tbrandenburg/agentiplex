@@ -52,8 +52,9 @@ type kiloCompletion struct {
 	} `json:"choices"`
 }
 
-// No bearer, fallback, private data or retry. A provider failure fails this
-// experiment; it does not weaken the deterministic contract.
+// No bearer, fallback, private data or retry. Only a confirmed HTTP 429 on
+// the initial anonymous probe may skip live execution before any native turn.
+// All other failures remain failures; the deterministic contract is mandatory.
 func TestKiloAnonymousInference(t *testing.T) {
 	if os.Getenv("AHPD_TEST_MODE") != "live" {
 		t.Skip("manual free-provider experiment")
@@ -67,7 +68,7 @@ func TestKiloAnonymousInference(t *testing.T) {
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}
 	defer client.CloseIdleConnections()
-	req := func(payload map[string]any) *http.Response {
+	req := func(payload map[string]any, initial bool) *http.Response {
 		t.Helper()
 		raw, err := json.Marshal(payload)
 		check(t, err)
@@ -76,6 +77,10 @@ func TestKiloAnonymousInference(t *testing.T) {
 		r.Header.Set("Content-Type", "application/json")
 		resp, err := client.Do(r)
 		check(t, err)
+		if initial && resp.StatusCode == http.StatusTooManyRequests {
+			resp.Body.Close()
+			t.Skip("Kilo initial anonymous probe HTTP 429; live native execution not started")
+		}
 		if resp.StatusCode != http.StatusOK {
 			resp.Body.Close()
 			t.Fatalf("anonymous Kilo request failed: HTTP %d (no retry/fallback)", resp.StatusCode)
@@ -103,7 +108,7 @@ func TestKiloAnonymousInference(t *testing.T) {
 	resp := req(map[string]any{
 		"model": model, "messages": messages, "tools": tools,
 		"tool_choice": "required", "max_tokens": 1024,
-	})
+	}, true)
 	var first kiloCompletion
 	err := json.NewDecoder(io.LimitReader(resp.Body, 2<<20)).Decode(&first)
 	resp.Body.Close()
@@ -138,7 +143,7 @@ func TestKiloAnonymousInference(t *testing.T) {
 	resp = req(map[string]any{
 		"model": model, "messages": messages, "tools": tools,
 		"tool_choice": "none", "stream": true, "max_tokens": 1024,
-	})
+	}, false)
 	defer resp.Body.Close()
 	if !strings.HasPrefix(resp.Header.Get("Content-Type"), "text/event-stream") {
 		t.Fatal("provider did not return SSE")

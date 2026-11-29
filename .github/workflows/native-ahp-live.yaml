@@ -145,6 +145,7 @@ jobs:
         id: provider
         run: bash tests/ahpinterop/ahpd.sh provider
       - name: Real native Pi and Agentiplex execution
-        # Independent evidence even if the provider tool-call assertion fails.
-        if: ${{ !cancelled() && (steps.provider.outcome == 'success' || steps.provider.outcome == 'failure') }}
+        # Only the confirmed initial HTTP 429 skip suppresses native execution.
+        # Other probe failures still collect independent native evidence.
+        if: ${{ !cancelled() && steps.provider.outputs.rate_limited != 'true' && (steps.provider.outcome == 'success' || steps.provider.outcome == 'failure') }}
         run: bash tests/ahpinterop/ahpd.sh live
