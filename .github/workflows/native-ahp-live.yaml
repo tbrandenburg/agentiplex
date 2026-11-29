@@ -126,7 +126,8 @@ jobs:
       - name: Pinned ahpd and native Pi with deterministic inference
         run: bash tests/ahpinterop/ahpd.sh contract
   ahpd-pi-live:
-    if: github.event_name == 'workflow_dispatch'
+    # Temporary PR5a acceptance: also run on this foundation branch's PR.
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.head_ref == 'feature/ahp-inference-foundation')
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:

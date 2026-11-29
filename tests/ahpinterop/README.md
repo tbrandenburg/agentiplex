@@ -53,7 +53,8 @@ The npm install must resolve the exact requested versions; no version fallback.
   observation after disconnect, then one real durable CLI delivery into the
   existing chat. Verify exact native turn IDs, two native turns, and exactly
   two actual model requests without authorization headers.
-- ahpd-pi-live is manual dispatch only. The same test runs against Kilo
+- ahpd-pi-live runs on manual dispatch and temporarily on the PR5a
+  foundation branch's pull requests. The same test runs against Kilo
   Gateway's documented anonymous endpoint. First probe one real function
   call and a streamed response consuming its tool result. The fixed default
   model is nvidia/nemotron-3.5-super-vl:free; an explicitly free model can be
