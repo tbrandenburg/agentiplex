@@ -408,3 +408,11 @@ two seconds as a safety net, with earlier deadline/watchdog wakes. No extra brok
 resources or orchestration DSL. The MVP admits one request on an initially idle
 dedicated daemon; delegated calls have no cross-agent request correlation and
 all work since admission is conservatively in scope. See [COLLABORATION](COLLABORATION.md#durable-follow-through-until-done) for the boundary and CLI semantics.
+
+
+### Native ACP execution (initial adapter)
+
+The ACP v1 adapter owns one operator-configured stdio process, with multiple explicitly created or loaded sessions. It uses a pinned ACP Go SDK, and neither resolution nor observation creates a session. The adapter returns an in-memory execution reference promptly after local admission and reads the final prompt response asynchronously. ACP v1 does not acknowledge the start of a turn separately: an accepted delivery is not proof of remote receipt. After a process/daemon restart a loaded session does not prove that a previous prompt finished; an unknown reference settles uncertain, never replays automatically. Session provisioning and registration are deliberately explicit. Prompt output is bounded, client filesystem/terminal callbacks are disabled, and requested permissions are denied rather than auto-approved. This is not a security sandbox: runtime-native tools and its environment remain operator-controlled.
+
+The adapter is exercised through the existing core with a provider-free stdio fixture. The opt-in model-backed acceptance test starts one pinned OpenCode ACP subprocess in a synthetic workspace, registers three sessions and verifies two independent turns per session. Run it with `AGENTIPLEX_LIVE_ACP=1 go test -count=1 -v -timeout 10m ./core -run '^TestOpenCodeACPLive
+` (OpenCode 2.4.1 on PATH, six free-model turns). The Native ACP live workflow runs the same test without installing the A2A gateway. Production configuration, persistent session provisioning and authenticated collaboration tools remain separate rollout gates.
