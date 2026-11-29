@@ -59,6 +59,11 @@ func TestKiloAnonymousInference(t *testing.T) {
 	if os.Getenv("AHPD_TEST_MODE") != "live" {
 		t.Skip("manual free-provider experiment")
 	}
+	kiloProbe(t)
+}
+
+func kiloProbe(t *testing.T) {
+	t.Helper()
 	model := kiloModel(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 	defer cancel()
@@ -78,6 +83,13 @@ func TestKiloAnonymousInference(t *testing.T) {
 		resp, err := client.Do(r)
 		check(t, err)
 		if initial && resp.StatusCode == http.StatusTooManyRequests {
+			// Only bounded numeric diagnostics, never raw provider bodies or headers.
+			var diagnostic struct { Error struct { Code json.RawMessage } }
+			_ = json.NewDecoder(io.LimitReader(resp.Body, 4096)).Decode(&diagnostic)
+			var code int
+			if json.Unmarshal(diagnostic.Error.Code, &code) == nil { t.Logf("Kilo rate-limit error code: %d", code) }
+			var seconds int
+			if _, err := fmt.Sscan(resp.Header.Get("Retry-After"), &seconds); err == nil && seconds >= 0 { t.Logf("Kilo Retry-After seconds: %d", seconds) }
 			resp.Body.Close()
 			t.Skip("Kilo initial anonymous probe HTTP 429; live native execution not started")
 		}

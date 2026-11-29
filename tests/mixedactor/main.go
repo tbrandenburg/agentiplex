@@ -15,6 +15,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"os"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -46,7 +47,17 @@ func main() {
 	endpoint := flag.String("mcp", "", "remote MCP endpoint")
 	tokenFile := flag.String("token-file", "", "architect credential file")
 	caFile := flag.String("ca-file", "", "test CA")
+	liveModel := flag.String("live-model", "", "explicit Kilo free model (empty uses deterministic actor)")
+	probe := flag.Bool("probe-acp", false, "isolated OpenCode availability check")
 	flag.Parse()
+	if *probe {
+		limited, err := probeACP()
+		if err != nil { log.Fatal(err) }
+		if limited { fmt.Println("OpenCode initial isolated ACP probe provider.free-limit or provider.rate-limit"); os.Exit(75) }
+		fmt.Println("OpenCode isolated native ACP probe passed")
+		return
+	}
+	if *liveModel != "" && (!strings.HasSuffix(*liveModel, ":free") || strings.ContainsAny(*liveModel, " \t\r\n")) { log.Fatal("explicitly free Kilo model required") }
 	u, err := url.Parse(*endpoint)
 	if err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil || *caFile == "" { log.Fatal("verified HTTPS MCP endpoint required") }
 	token, err := security.ReadToken(*tokenFile)
@@ -59,7 +70,9 @@ func main() {
 	listener, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", *port))
 	if err != nil { log.Fatal(err) }
 	base := "http://"+listener.Addr().String()
-	card := &a2a.AgentCard{Name: "architect", Description: "Deterministic mixed contract architect", Version: "0.1.0",
+	description := "Deterministic mixed contract architect"
+	if *liveModel != "" { description = "Real inference mixed contract architect" }
+	card := &a2a.AgentCard{Name: "architect", Description: description, Version: "0.1.0",
 		SupportedInterfaces: []*a2a.AgentInterface{a2a.NewAgentInterface(base+"/invoke", a2a.TransportProtocolJSONRPC)},
 		DefaultInputModes: []string{"text/plain"}, DefaultOutputModes: []string{"text/plain"},
 		Skills: []a2a.AgentSkill{{ID: "architecture", Name: "architecture", Description: "Mixed contract architecture", Tags: []string{"architecture"}}}}
@@ -68,7 +81,9 @@ func main() {
 		return func(yield func(a2a.Event, error) bool) {
 			var prompt string
 			if ec.Message != nil { for _, part := range ec.Message.Parts { if part != nil { prompt += part.Text()+" " } } }
-			ctx, cancel := context.WithTimeout(ctx, 25*time.Second)
+			deadline := 25*time.Second
+			if *liveModel != "" { deadline = 165*time.Second }
+			ctx, cancel := context.WithTimeout(ctx, deadline)
 			defer cancel()
 			client := mcp.NewClient(&mcp.Implementation{Name: "mixed-architect", Version: "0.1.0"}, nil)
 			session, err := client.Connect(ctx, &mcp.StreamableClientTransport{Endpoint: *endpoint, DisableStandaloneSSE: true, HTTPClient: httpClient}, nil)
@@ -112,7 +127,21 @@ func main() {
 					return "", errors.New("unexpected architect prompt")
 				}
 			}
-			answer, err := run()
+			var answer string
+			if *liveModel != "" {
+				phase := strings.TrimSpace(prompt)
+				switch phase {
+				case "mixed: start architecture":
+					if started.Add(1) != 1 { yield(nil, errors.New("duplicate architect activation")); return }
+				case "mixed: conclude architecture":
+					if started.Load() != 1 || finished.Add(1) != 1 { yield(nil, errors.New("wrong architect turn count")); return }
+				default: yield(nil, errors.New("unexpected architect prompt")); return
+				}
+				available, listErr := session.ListTools(ctx, &mcp.ListToolsParams{})
+				if listErr != nil { yield(nil, errors.New("architect MCP discovery failed")); return }
+				answer, err = runArchitectModel(ctx, "https://ai-gateway.kilo.ai/api/v1/chat/completions", *liveModel, phase, available.Tools, call)
+				if err != nil { log.Printf("live architect: %v", err) }
+			} else { answer, err = run() }
 			if err != nil { yield(nil, err); return }
 			yield(a2a.NewMessage(a2a.MessageRoleAgent, a2a.NewTextPart(answer)), nil)
 		}

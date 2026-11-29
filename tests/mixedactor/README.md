@@ -32,4 +32,28 @@ for AHP and ACP remains in their existing workflows. A full real-model
 mixed demo is deliberately deferred until this mandatory contract passes;
 the A2A architect here is not a real inference actor.
 
-Initial acceptance is pending CI.
+Deterministic acceptance passed in PR #76: job 141395235386, 9.12s, no skips.
+
+## PR5c: optional real-model mixed collaboration
+
+The same contract runs with real inference via
+`bash tests/ahpinterop/ahpd.sh mixed-live`. Architect and reviewer use the
+fixed anonymous Kilo free model (default nvidia/nemotron-3.5-super-vl:free);
+developer uses native OpenCode's opencode/big-pickle. The independent A2A
+architect adds only a bounded model-driven tool loop with actual discovered
+MCP schemas. Models choose calls; the observer never executes them. The
+disposable role prompts require the same exact receipt/state/turn contract.
+This demonstrates real model tool use and handovers, not general reasoning
+quality or an unconstrained autonomous software-engineering team.
+
+Before starting the team, run the existing Kilo tool round-trip probe and
+a separate native OpenCode prompt with no MCP endpoint or credentials.
+Only a confirmed initial HTTP 429 or exact structured ACP quota/rate-limit
+failure is eligible for an explicit NOT VERIFIED skip. All post-activation
+errors fail, including rate limits, with no test-level retry or provider
+fallback. No production changes. The mandatory deterministic job remains
+unchanged; the live job is temporarily enabled on this PR branch to obtain
+evidence and is intended to be manual-only thereafter.
+
+Initial real-model acceptance pending CI. Kilo and OpenCode free-tier
+availability is not guaranteed. Synthetic inputs only.

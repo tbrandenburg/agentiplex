@@ -233,7 +233,7 @@ func assertNativeTurn(t *testing.T, ctx context.Context, client *ahp.Client, cha
 
 func TestAhpdPiNativeInference(t *testing.T) {
 	mode := os.Getenv("AHPD_TEST_MODE")
-	if mode == "" || mode == "mixed" {
+	if mode == "" || mode == "mixed" || mode == "mixed-live" {
 		t.Skip("requires dedicated ahpd/Pi gate")
 	}
 	if mode != "contract" && mode != "live" {
@@ -244,7 +244,8 @@ func TestAhpdPiNativeInference(t *testing.T) {
 
 func runFoundation(t *testing.T, mode string) {
 	t.Helper()
-	mixed := mode == "mixed"
+	mixed := mode == "mixed" || mode == "mixed-live"
+	liveMixed := mode == "mixed-live"
 	bin := os.Getenv("AHPD_TEST_BIN")
 	configHome := os.Getenv("AHPD_TEST_CONFIG_HOME")
 	daemon := os.Getenv("AHPD_TEST_DAEMON")
@@ -300,6 +301,7 @@ func runFoundation(t *testing.T, mode string) {
 	})
 	piTools := []string{"put_state", "send_message"}
 	if mixed { piTools = append(piTools, "get_state") }
+	if liveMixed { check(t, os.WriteFile(filepath.Join(piDir, "APPEND_SYSTEM.md"), []byte(mixedReviewerRole), 0600)) }
 	jsonFile(t, filepath.Join(piDir, "mcp-adapter.json"), map[string]any{
 		"settings": map[string]any{"allowInstall": false, "allowScriptToolSave": false},
 		"mcpServers": map[string]any{"agentiplex": map[string]any{
@@ -312,7 +314,7 @@ func runFoundation(t *testing.T, mode string) {
 	var calls *atomic.Int32
 	var mixedCalls *mixedInferenceCounts
 	var mixedModelURL string
-	if mixed {
+	if mode == "mixed" {
 		fixture, counts := mixedFixture(t)
 		mixedCalls, mixedModelURL = counts, fixture.URL
 		model, endpoint = "fixture-model", fixture.URL+"/v1"
@@ -344,7 +346,9 @@ func runFoundation(t *testing.T, mode string) {
 	// No provider or operator credentials, GitHub tokens or project extensions.
 	env := []string{"PATH="+os.Getenv("PATH"), "HOME="+home, "XDG_CONFIG_HOME="+configHome,
 		"PI_CODING_AGENT_DIR="+piDir, "NODE_EXTRA_CA_CERTS="+cert, "LANG=C.UTF-8"}
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+	lifetime := 5*time.Minute
+	if liveMixed { lifetime = 10*time.Minute }
+	ctx, cancel := context.WithTimeout(context.Background(), lifetime)
 	defer cancel()
 	startFoundationProcess(t, ctx, filepath.Join(root, "ahpd.log"), env, bin, "--config-file", filepath.Join(configDir, "config.json"))
 	ready, stop := context.WithTimeout(ctx, 90*time.Second)
@@ -377,7 +381,9 @@ func runFoundation(t *testing.T, mode string) {
 	_, receiverPort, err := net.SplitHostPort(receiverAddr)
 	check(t, err)
 	if mixed {
-		startFoundationProcess(t, ctx, filepath.Join(root, "receiver.log"), env, receiver, "--port", receiverPort, "--mcp", api+"/mcp", "--token-file", architectFile, "--ca-file", cert)
+		args := []string{"--port", receiverPort, "--mcp", api+"/mcp", "--token-file", architectFile, "--ca-file", cert}
+		if liveMixed { args = append(args, "--live-model", model) }
+		startFoundationProcess(t, ctx, filepath.Join(root, "receiver.log"), env, receiver, args...)
 	} else {
 		startFoundationProcess(t, ctx, filepath.Join(root, "receiver.log"), env, receiver, "--name", "architect", "--skill", "architecture", "--port", receiverPort)
 	}
@@ -393,7 +399,7 @@ func runFoundation(t *testing.T, mode string) {
 	stopReceiver()
 	config := fmt.Sprintf("server:\n  listen: %q\n  public_url: %q\n  tls_cert_file: %q\n  tls_key_file: %q\nprotocols: {mcp: {enabled: true}}\nbroker: {storage: %q}\nsecurity: {operator_token_file: %q}\nobservability: {dashboard: false}\nregistry:\n  health_interval: 0s\n  agents:\n    reviewer: {ahp_host: %q, ahp_chat: %q, token_file: %q}\n    architect: {url: %q, token_file: %q}\ndelivery: {timeout: 30s, retry_delay: 1s, task_poll_interval: 1s}\n",
 		apiAddr, api, cert, key, filepath.Join(root, "jetstream"), operatorFile, "ws://"+address, chat, reviewerFile, "http://"+receiverAddr, architectFile)
-	if mixed { config = mixedRegistry(t, root, config, api, developerFile, mixedModelURL) }
+	if mixed { config = mixedRegistry(t, root, config, api, developerFile, mixedModelURL, liveMixed) }
 	check(t, os.WriteFile(configPath, []byte(config), 0600))
 	daemonProcess := startFoundationProcess(t, ctx, filepath.Join(root, "daemon.log"), env, daemon, "--config", configPath)
 	httpClient := &http.Client{Timeout: 2*time.Second, Transport: &http.Transport{TLSClientConfig: &tls.Config{RootCAs: roots, MinVersion: tls.VersionTLS12}}}

@@ -163,7 +163,7 @@ func mixedFixture(t *testing.T) (*httptest.Server, *mixedInferenceCounts) {
 	return srv, counts
 }
 
-func mixedRegistry(t *testing.T, root, config, api, developerFile, modelURL string) string {
+func mixedRegistry(t *testing.T, root, config, api, developerFile, modelURL string, live bool) string {
 	t.Helper()
 	binary, err := exec.LookPath("opencode")
 	check(t, err)
@@ -175,7 +175,7 @@ func mixedRegistry(t *testing.T, root, config, api, developerFile, modelURL stri
 	for _, tool := range []string{"get_state", "put_state", "send_message"} {
 		permissions = append(permissions, map[string]string{"action": "agentiplex_"+tool, "resource": "*", "effect": "allow"})
 	}
-	jsonFile(t, filepath.Join(dir, "opencode.json"), map[string]any{
+	native := map[string]any{
 		"$schema": "https://opencode.ai/config.json",
 		"model": "mock/m", "default_agent": "developer",
 		"agents": map[string]any{"developer": map[string]any{"mode": "primary", "description": "developer", "system": "Mixed contract developer.", "permissions": permissions}},
@@ -185,9 +185,16 @@ func mixedRegistry(t *testing.T, root, config, api, developerFile, modelURL stri
 			"headers": map[string]string{"Authorization": "Bearer {file:"+developerFile+"}"},
 		}}},
 		"providers": map[string]any{"mock": map[string]any{"package": "@opencode/ai/providers/openai-compatible", "settings": map[string]string{"baseURL": modelURL+"/v1", "apiKey": "synthetic"}, "models": map[string]any{"m": map[string]any{}}}},
-	})
+	}
+	if live {
+		native["model"] = map[string]string{"providerID": "opencode", "model": "big-pickle"}
+		delete(native, "providers")
+		native["agents"].(map[string]any)["developer"].(map[string]any)["system"] = mixedDeveloperRole
+	}
+	jsonFile(t, filepath.Join(dir, "opencode.json"), native)
 	config = strings.Replace(config, "registry:\n", fmt.Sprintf("runtimes:\n  local:\n    protocol: acp\n    command: [%q, acp, --print-logs]\n    pass_env: [NODE_EXTRA_CA_CERTS]\nregistry:\n", binary), 1)
 	config = strings.Replace(config, "delivery: {timeout: 30s", fmt.Sprintf("    developer: {runtime: local, cwd: %q, token_file: %q}\ndelivery: {timeout: 60s", dir, developerFile), 1)
+	if live { config = strings.Replace(config, "delivery: {timeout: 60s", "delivery: {timeout: 180s", 1) }
 	return config
 }
 
@@ -280,7 +287,7 @@ func verifyMixedChain(t *testing.T, ctx context.Context, cli func(...string) []b
 		}
 	}
 	verifyState()
-	if counts.developer.Load() != 4 || counts.reviewer.Load() != 4 { t.Fatal("incorrect native model request counts") }
+	if counts != nil && (counts.developer.Load() != 4 || counts.reviewer.Load() != 4) { t.Fatal("incorrect native model request counts") }
 	t.Log("verified one operator activation, three authenticated MCP callers, three same-key handovers, four completed native deliveries")
 	restart()
 	after := bindings()
@@ -300,6 +307,6 @@ func verifyMixedChain(t *testing.T, ctx context.Context, cli func(...string) []b
 	}
 	verifyState()
 	assertNativeTurn(t, ctx, observer, chat, review.TaskID, "mixed finished reviewer", 1)
-	if counts.developer.Load() != 4 || counts.reviewer.Load() != 4 { t.Fatal("native inference replay after restart") }
+	if counts != nil && (counts.developer.Load() != 4 || counts.reviewer.Load() != 4) { t.Fatal("native inference replay after restart") }
 	t.Log("mixed collaboration durable bindings, state and exact receipts survived daemon restart; no redispatch")
 }
