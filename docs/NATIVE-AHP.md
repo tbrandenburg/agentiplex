@@ -52,7 +52,18 @@ authentication interventions keep accepted capacity and require a native
 operator. No automatic approval, resume, cancellation or turn replay.
 
 The permanent Examples / Live / Native AHP workflow runs the upstream
-deterministic host protocol test and real Agentiplex daemon/CLI test.
-Authentication against an independent protected host, generic input requests
-on a real host, and mixed-protocol authenticated MCP collaboration are not
-claimed by the initial daemon test. Treat CI evidence as authoritative.
+protocol test, real daemon/CLI test, and a fault-injection test against the
+same independently running host. A test-only TLS WebSocket relay drops a
+real authoritative acceptance echo, holds another across daemon SIGKILL,
+and interrupts observation. A separate native operator disposes an accepted
+chat to test authoritative loss. The gate checks exact host turn counts,
+durable uncertainty, retained references, and same-key retries without
+replay. It also checks verified TLS, bearer acceptance, origin isolation,
+redirect refusal, and negative certificate/credential cases. The relay is
+not a production component or an inference/protocol gateway.
+
+This verifies transport behavior with synthetic credentials, not the native
+protected-resource authentication flow of an independently authenticated
+host. Generic input requests on a real host and mixed-protocol authenticated
+MCP collaboration remain separate acceptance gaps. Treat CI evidence as
+authoritative.

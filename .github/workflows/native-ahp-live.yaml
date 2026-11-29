@@ -98,7 +98,7 @@ jobs:
           grep -Fq 'AHP WebSocket:' "$scratch/host.log"
           export AHP_TEST_URL=ws://127.0.0.1:18787/ahp AHP_TEST_WORKSPACE="$scratch/workspace"
           (cd tests/ahpinterop && go test -mod=readonly -race -count=1 -v -timeout 3m ./...)
-          AGENTIPLEX_LIVE_AHP=1 go test -mod=readonly -race -count=1 -v -timeout 8m ./tests/integration -run '^TestDaemonNativeAHP$'
+          AGENTIPLEX_LIVE_AHP=1 go test -mod=readonly -race -count=1 -v -timeout 8m ./tests/integration -run '^TestDaemonNativeAHP(Faults)?$'
       - name: Preserve resolved test dependency manifest
         if: always()
         uses: actions/upload-artifact@v4
