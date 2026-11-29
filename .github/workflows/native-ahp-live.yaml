@@ -1,0 +1,101 @@
+name: 'Examples / Live / Native AHP'
+on:
+  push:
+    branches: [main]
+    paths: &paths
+      - 'core/**'
+      - 'internal/adapters/**'
+      - 'internal/daemon/**'
+      - 'internal/api/**'
+      - 'internal/cli/**'
+      - 'internal/security/**'
+      - 'tests/ahpinterop/**'
+      - 'tests/integration/**'
+      - 'go.mod'
+      - 'go.sum'
+      - '.github/workflows/native-ahp-live.yaml'
+  pull_request:
+    paths: *paths
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: native-ahp-live-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+jobs:
+  ahp-interop:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.26.x'
+          cache: false
+      - uses: actions/checkout@v4
+        with:
+          repository: microsoft/agent-host-protocol-contrib
+          ref: cfdd74a4b9aa5710d2bee3ebbdac587f7a13f3e5
+          path: .ahp-upstream
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: .ahp-upstream
+      - name: Build pinned upstream host and inference fixture
+        working-directory: .ahp-upstream
+        run: cargo build --locked -p advanced-workspace-host -p deterministic-openai
+      - name: Resolve pinned Go test dependencies
+        working-directory: tests/ahpinterop
+        run: |
+          go mod tidy
+          git diff --exit-code -- go.mod go.sum
+          go list -m github.com/microsoft/agent-host-protocol/clients/go
+      - name: Native AHP interoperability (no inference credentials)
+        shell: bash
+        run: |
+          set -euo pipefail
+          scratch="$(mktemp -d)"
+          mkdir -p "$scratch/workspace"
+          fixture_pid=
+          host_pid=
+          cleanup() {
+            if [[ -n "$host_pid" ]]; then kill "$host_pid" 2>/dev/null || true; wait "$host_pid" || true; fi
+            if [[ -n "$fixture_pid" ]]; then kill "$fixture_pid" 2>/dev/null || true; wait "$fixture_pid" || true; fi
+            rm -rf "$scratch"
+          }
+          trap cleanup EXIT
+          "$PWD/.ahp-upstream/target/debug/deterministic-openai" --bind 127.0.0.1:18899 >"$scratch/fixture.log" 2>&1 &
+          fixture_pid=$!
+          for i in {1..100}; do
+            kill -0 "$fixture_pid"
+            if curl -fsS http://127.0.0.1:18899/v1/models >/dev/null 2>&1; then break; fi
+            sleep 0.2
+          done
+          curl -fsS http://127.0.0.1:18899/v1/models >/dev/null
+          env -u OPENAI_API_KEY "$PWD/.ahp-upstream/target/debug/advanced-workspace-host" \
+            --bind 127.0.0.1:18787 --database "$scratch/host.redb" \
+            --workspace-root "$scratch/workspace" --no-web \
+            --openai-base-url http://127.0.0.1:18899/v1 \
+            --openai-model fixture-model >"$scratch/host.log" 2>&1 &
+          host_pid=$!
+          for i in {1..100}; do
+            kill -0 "$host_pid"
+            if grep -Fq 'AHP WebSocket:' "$scratch/host.log"; then break; fi
+            sleep 0.2
+          done
+          grep -Fq 'AHP WebSocket:' "$scratch/host.log"
+          cd tests/ahpinterop
+          AHP_TEST_URL=ws://127.0.0.1:18787/ahp AHP_TEST_WORKSPACE="$scratch/workspace" \
+            go test -mod=readonly -race -count=1 -v -timeout 3m ./...
+      - name: Preserve resolved test dependency manifest
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ahp-interop-go-module
+          path: |
+            tests/ahpinterop/go.mod
+            tests/ahpinterop/go.sum
+          if-no-files-found: error
