@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -87,7 +88,7 @@ func startACPIdentityModel(t *testing.T,l *liveTeam)string{
 func verifyACPIdentityChain(l *liveTeam){
 	t:=l.t;t.Helper()
 	const rootKey="native-identity-root"
-	out,err:=commandOutput(l.run,60*time.Second,l.env,"agentiplex","send","lead",identitySteps[0].prompt,"--idempotency-key",rootKey,"--wait")
+	out,err:=commandOutput(l.run,60*time.Second,l.env,filepath.Join(l.run,"agentiplex"),"send","lead",identitySteps[0].prompt,"--idempotency-key",rootKey,"--wait")
 	if err!=nil{t.Fatalf("native identity initial activation: %v (%.1000s)",err,out)}
 	expected:=map[string]identityStep{}
 	root:=fmt.Sprintf("%x",sha256.Sum256([]byte("\x00"+rootKey)))
