@@ -106,3 +106,16 @@ func TestACPRegistryValidationAndEnvironment(t *testing.T){
 	raw:=strings.Join(env,"\n")
 	if !strings.Contains(raw,"EXAMPLE_PROVIDER_TOKEN=forwarded")||strings.Contains(raw,"not-forwarded"){t.Fatal("environment allowlist violated")}
 }
+
+func TestRegistrationLimitConfig(t *testing.T) {
+	base := "registry:\n  agents:\n    lead: {url: 'https://lead.internal', registration: {max_agents: "
+	r, err := ParseRegistry([]byte(base+"5}}\n"))
+	if err != nil || r.Agents["lead"].Registration.MaxAgents != 5 {
+		t.Fatalf("registration config: %+v %v", r, err)
+	}
+	for _, v := range []string{"-1", "invalid"} {
+		if _, err := ParseRegistry([]byte(base+v+"}}\n")); err == nil {
+			t.Fatalf("accepted invalid limit %s", v)
+		}
+	}
+}

@@ -27,6 +27,10 @@ type collectionInput struct {
 type agentInput struct {
 	ID string `json:"id" jsonschema:"Registered logical agent ID"`
 }
+type registrationInput struct {
+	ID string `json:"id" jsonschema:"Unique logical agent ID"`
+	URL string `json:"url" jsonschema:"A2A base URL or Agent Card URL on an explicitly allowed origin"`
+}
 type submitInput struct {
 	Target string `json:"target" jsonschema:"Logical agent, group, or pool ID depending on the tool"`
 	Text string `json:"text" jsonschema:"Text request to delegate, up to 64 KiB"`
@@ -83,7 +87,7 @@ func add[In any](s *sdk.Server,name,description string,readOnly,idempotent,destr
 
 func toolError(err error)error{
 	switch{
-	case errors.Is(err,core.ErrSelfAsk):return err
+	case errors.Is(err,core.ErrSelfAsk),errors.Is(err,core.ErrRegistrationDenied),errors.Is(err,core.ErrRegistrationLimit),errors.Is(err,core.ErrRegistrationBusy):return err
 	case errors.Is(err,core.ErrInvalid):return errors.New("invalid arguments; check the tool schema and documented limits (idempotencyKey is required)")
 	case errors.Is(err,core.ErrNotFound):return errors.New("not found; discover the target or read the current state first")
 	case errors.Is(err,core.ErrConflict):return errors.New("conflict; the idempotency key was already used with a different target or text, or the state revision changed; use a new key for new work")
@@ -108,6 +112,16 @@ func NewServer(b *core.Bus)*sdk.Server{
 		case in.Skill!=""||in.Tag!=""||in.Group!="":out["hint"]="No agent matches the filter, but agents are registered. Call discover_agents without filters to list all of them."
 		}
 		return out,nil
+	})
+	add(s,"register_agent","Register a reachable A2A agent on an explicitly allowed origin, within your configured registration limit. Does not create credentials or start a process.",false,true,false,true,func(ctx context.Context,in registrationInput)(any,error){
+		a,err:=b.RegisterAgent(ctx,in.ID,in.URL)
+		if errors.Is(err,core.ErrConflict){return nil,core.ErrRegistrationDenied}
+		return a,err
+	})
+	add(s,"unregister_agent","Remove an agent you registered, provided it has no pending work or collection membership. Does not terminate the process or revoke credentials.",false,false,true,false,func(ctx context.Context,in agentInput)(any,error){
+		err:=b.UnregisterAgent(ctx,in.ID)
+		if errors.Is(err,core.ErrConflict){return nil,core.ErrRegistrationBusy}
+		return map[string]bool{"removed":true},err
 	})
 	add(s,"list_collections","List configured groups (broadcast to all) or pools (dispatch to one).",true,false,false,false,func(_ context.Context,in collectionInput)(any,error){
 		c,err:=b.Collections(in.Kind)

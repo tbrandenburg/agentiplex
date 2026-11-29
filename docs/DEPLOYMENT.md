@@ -118,6 +118,7 @@ registry:
 ```
 
 - `url` (required): A2A base URL or Agent Card URL. Descriptions and skills come from the native card, never from YAML.
+- `registration.max_agents`: optional nonnegative limit on live A2A registrations this authenticated agent may create via MCP; absent or zero denies new registration. Removing an owned registration frees capacity. Delegated registration requires an explicitly allowed origin (including loopback), and does not create credentials. Existing ownership can be released even after lowering the limit.
 - `token_file`: inbound bearer credential bound to that agent ID through the same principal model as `security.agent_token_files`; required in secure mode. Use `security.agent_token_files` only for credential IDs that are not declared here; an ID credentialed in both places is rejected.
 - `outbound_token_file`: Agentiplex-to-recipient bearer credential, merged into the `delivery.token_files` mechanism by the agent's HTTPS origin (the origin must be allowed as usual). Agents sharing an origin must use the same secret; different secrets for one origin, or a conflict with `delivery.token_files`, are rejected. Allowlist, same-origin card validation, TLS verification and no-redirect rules are unchanged.
 - `groups` / `pools`: ID to member agent IDs (declared here or already registered).
@@ -140,7 +141,7 @@ The bearer token is resolved once, at the HTTP boundary, to a principal (`operat
 | Principal | Access |
 |---|---|
 | Operator | Everything: registry/collection administration, state deletion, abandon, all deliveries, global delivery list and event feed; start/nudge until-done requests (resolution is recipient-owned) |
-| Agent `<id>` | Discovery/catalog and collection reads; send/broadcast/dispatch/ask via REST, A2A, MCP; read or wait for **only its own** deliveries, broadcast children and results (others look "not found"); read and revision-checked write of shared state; read shared notes and append notes via MCP (author = its ID); propose resolution through MCP only for a current until-done activation targeted at its own agent ID. No registry/collection mutation, state deletion, abandon, until-done admission/nudging, global delivery list or event feed |
+| Agent `<id>` | Discovery/catalog and collection reads; send/broadcast/dispatch/ask via REST, A2A, MCP; read or wait for **only its own** deliveries, broadcast children and results (others look "not found"); read and revision-checked write of shared state; read shared notes and append notes via MCP (author = its ID); propose resolution through MCP only for a current until-done activation targeted at its own agent ID. Delegated registry registration/removal via MCP only, subject to configured limit and ownership; no collection mutation, state deletion, abandon, until-done admission/nudging, global delivery list or event feed |
 | Viewer (browser Basic user `viewer`, or bearer) | Read-only dashboard incl. explicit delivery detail; no collaboration, raw state or mutations |
 | Anonymous | Health/readiness and the public Agent Card only |
 

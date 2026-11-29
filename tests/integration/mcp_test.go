@@ -56,12 +56,14 @@ func TestMCPDelegationAndStateAcrossRestart(t *testing.T){
 	if _,err:=b.SetCollection(ctx,"pool","testers",[]string{"tester-1","tester-2"});err!=nil{t.Fatal(err)}
 	s,c:=mcpSession(t,b,false)
 	list,err:=c.ListTools(ctx,&mcp.ListToolsParams{});if err!=nil{t.Fatal(err)}
-	want:=map[string]bool{"discover_agents":true,"list_collections":true,"get_agent_health":true,"send_message":false,"broadcast":false,"dispatch":false,"get_delivery":true,"list_state":true,"get_state":true,"put_state":false,"ask":false,"note":false,"read_notes":true,"resolve_request":false}
+	want:=map[string]bool{"discover_agents":true,"register_agent":false,"unregister_agent":false,"list_collections":true,"get_agent_health":true,"send_message":false,"broadcast":false,"dispatch":false,"get_delivery":true,"list_state":true,"get_state":true,"put_state":false,"ask":false,"note":false,"read_notes":true,"resolve_request":false}
 	if len(list.Tools)!=len(want){t.Fatalf("unexpected tool count %d",len(list.Tools))}
 	for _,tool:=range list.Tools{
 		read,ok:=want[tool.Name]
 		if !ok||tool.InputSchema==nil||tool.Annotations==nil||tool.Annotations.ReadOnlyHint!=read{t.Fatalf("unexpected tool: %+v",tool)}
 	}
+	mcpCall(t,c,"register_agent",map[string]any{"id":"denied","url":first.URL()},true)
+	mcpCall(t,c,"unregister_agent",map[string]any{"id":"tester-1"},true)
 	agents:=decodeMCP[struct{Agents []core.Agent}](t,mcpCall(t,c,"discover_agents",map[string]any{"skill":"architecture","group":"engineering"},false))
 	if len(agents.Agents)!=2{t.Fatalf("discovery %+v",agents)}
 	none:=decodeMCP[struct{Agents []core.Agent;Registered int;Hint string}](t,mcpCall(t,c,"discover_agents",map[string]any{"skill":"nonexistent"},false))
