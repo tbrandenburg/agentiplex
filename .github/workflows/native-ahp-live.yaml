@@ -108,3 +108,37 @@ jobs:
             tests/ahpinterop/go.mod
             tests/ahpinterop/go.sum
           if-no-files-found: error
+
+  ahpd-pi-contract:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.26.x'
+          cache: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Pinned ahpd and native Pi with deterministic inference
+        run: bash tests/ahpinterop/ahpd.sh contract
+  ahpd-pi-live:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.26.x'
+          cache: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Anonymous Kilo provider and native Pi execution
+        run: bash tests/ahpinterop/ahpd.sh live

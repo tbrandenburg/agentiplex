@@ -37,3 +37,41 @@ negotiated 1.0.0, ran both chats concurrently, rejected a competing start,
 recovered exact turns without redispatch, and honored explicit shell denial.
 This establishes the trusted-loopback protocol path, not authenticated host
 or daemon acceptance. Require fresh CI on the locked manifest.
+
+## PR5a: independent ahpd/Pi inference foundation
+
+The existing Microsoft host gate stays unchanged. Two additional jobs use
+the independently published ahpd server and its embedded native Pi backend.
+The first candidate is pinned to server, SDK and Pi plugin 0.16.0-rc.2
+(upstream source inspected at 97eb3755e2695fd7e10153dd2dcd91c1664eae5b).
+This prerelease has explicit keyless OpenAI-compatible endpoint support.
+The npm install must resolve the exact requested versions; no version fallback.
+
+- ahpd-pi-contract runs a real native host, native Pi, the official Go SDK
+  and actual Agentiplex daemon/CLI against a local deterministic SSE model
+  fixture. Require AHP 1.0.0 negotiation, authoritative acceptance, native
+  observation after disconnect, then one real durable CLI delivery into the
+  existing chat. Verify exact native turn IDs, two native turns, and exactly
+  two actual model requests without authorization headers.
+- ahpd-pi-live is manual dispatch only. The same test runs against Kilo
+  Gateway's documented anonymous endpoint. First probe one real function
+  call and a streamed response consuming its tool result. The fixed default
+  model is nvidia/nemotron-3.5-super-vl:free; an explicitly free model can be
+  selected with AHP_KILO_MODEL for local experiments. No paid fallback,
+  provider token, retry or quota skip. Provider failures fail the experiment.
+- Local invocation: bash tests/ahpinterop/ahpd.sh contract or live. The
+  script uses a disposable configuration, installs only pinned top-level
+  npm packages, builds the existing binaries and cleans up on exit. No Go
+  module or production code changes. The model fixture is not a host or
+  protocol replacement.
+
+Important boundary: the upstream Pi session implementation does not start
+external MCP servers; it leaves them to Pi extensions. The host's own MCP
+endpoint and its configured server list are not evidence of outbound MCP
+calls by Pi. Therefore this first increment deliberately tests inference
+and unchanged native execution, not authenticated MCP handovers. Do not
+claim PR5a complete until an existing compatible native Pi MCP extension
+or another independent native AHP harness is verified with authenticated
+Agentiplex calls. No custom identity bridge or shell-based substitute.
+Upstream source: https://github.com/ahpio/ahpd/blob/97eb3755e2695fd7e10153dd2dcd91c1664eae5b/packages/agent-pi/src/session.ts
+Provider docs: https://kilo.ai/docs/gateway/authentication
