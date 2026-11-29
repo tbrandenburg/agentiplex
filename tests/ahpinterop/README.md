@@ -87,3 +87,17 @@ three existing AHP tests passed. Use an explicit required key argument
 instead of an empty schema in the next experiment, retaining strict checks
 and bounded shape diagnostics. Run both live steps independently, without
 ignoring failure, retries or quota skips.
+
+Next gate: the built-in Pi user-level MCP configuration (see
+https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/mcp.md)
+is distinct from ahpd's backend startMcpServer implementation. Try it without
+an extension or bridge. The private configuration uses an ephemeral TLS CA
+and reviewer bearer, with only put_state and send_message exposed directly.
+The actual model must call both; the test observer verifies state and exactly
+one caller-scoped handover to the existing deterministic SDK A2A simulator.
+The scripted fixture only emits model tool requests, never calls MCP.
+Four scripted model requests are expected (direct turn, two tool calls,
+final answer). The live mode uses the same scenario and fixed Kilo model.
+This is experimental until both CI gates pass. No multi-chat credential
+isolation claim, no production changes and no real-model claim for the
+simulated A2A recipient. Resolved Pi versions are logged by npm ls.

@@ -13,6 +13,7 @@ export AHPD_TEST_CONFIG_HOME="$scratch/config"
 export AHPD_TEST_BIN="$AHPD_TEST_CONFIG_HOME/ahpd/node_modules/.bin/ahpd"
 export AHPD_TEST_DAEMON="$scratch/agentiplexd"
 export AHPD_TEST_CLI="$scratch/agentiplex"
+export AHPD_TEST_RECEIVER="$scratch/simulated-agent"
 mkdir -p "$AHPD_TEST_CONFIG_HOME/ahpd"
 if [[ "$mode" == provider ]]; then
   export AHPD_TEST_MODE=live
@@ -22,8 +23,10 @@ fi
 npm install --prefix "$AHPD_TEST_CONFIG_HOME/ahpd" --no-audit --no-fund --save-exact \
   "@ahpd/server@$version" "@ahpd/agent-pi@$version" "@ahpd/sdk@$version"
 npm ls --prefix "$AHPD_TEST_CONFIG_HOME/ahpd" --depth=0
+npm ls --prefix "$AHPD_TEST_CONFIG_HOME/ahpd" @earendil-works/pi-coding-agent @earendil-works/pi-ai
 test -x "$AHPD_TEST_BIN"
 make dashboard-assets
 go build -mod=readonly -o "$AHPD_TEST_DAEMON" ./cmd/agentiplexd
 go build -mod=readonly -o "$AHPD_TEST_CLI" ./cmd/agentiplex
+go build -mod=readonly -o "$AHPD_TEST_RECEIVER" ./examples/simulated-agent
 (cd tests/ahpinterop && go test -mod=readonly -race -count=1 -v -timeout 7m -run '^TestAhpdPiNativeInference$')
