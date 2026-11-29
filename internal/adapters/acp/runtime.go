@@ -173,6 +173,10 @@ func (r *Runtime) prompt(s *session,t *turn,text string){
 		// this session until explicit operator reconciliation/reconnection.
 		t.result.State="uncertain"
 		t.result.Detail="ACP prompt outcome unknown; no automatic replay"
+		// Only record the numeric protocol code, never remote error text/data
+		// which can contain credentials, prompts or tool arguments.
+		var rpc *sdk.RequestError
+		if errors.As(err,&rpc){t.result.Detail+=fmt.Sprintf(" (ACP error code %d)",rpc.Code)}
 		s.blocked=true
 		return
 	}

@@ -2,7 +2,7 @@
 
 This is the same [living Markdown contract](contract-actors.md) and [role instructions](roles/) as the existing example, with one managed `opencode acp` process and no A2A gateways. Use a disposable trusted-local workspace, Linux, embedded synchronous storage and the pinned OpenCode version from [examples/README](../README.md).
 
-Configure the existing authenticated HTTPS daemon with MCP enabled and a distinct `token_file` for each registry agent. Use one canonical working directory per actor and put that actor's existing role Markdown in its `AGENTS.md`. In each directory, native `opencode.json` uses its own token file:
+Configure the existing authenticated HTTPS daemon with MCP enabled and a distinct `token_file` for each registry agent. Use one canonical working directory per actor and use the existing role Markdown as the native primary agent's `system` value. In each directory, native `opencode.json` uses its own token file and selected primary agent:
 
 ```json
 {
@@ -20,16 +20,24 @@ Configure the existing authenticated HTTPS daemon with MCP enabled and a distinc
       }
     }
   },
-  "permissions": [
-    {"action": "*", "resource": "*", "effect": "deny"},
-    {"action": "agentiplex_get_state", "resource": "*", "effect": "allow"},
-    {"action": "agentiplex_put_state", "resource": "*", "effect": "allow"},
-    {"action": "agentiplex_send_message", "resource": "*", "effect": "allow"}
-  ]
+  "default_agent": "lead",
+  "agents": {
+    "lead": {
+      "mode": "primary",
+      "system": "Insert the existing lead role Markdown here",
+      "permissions": [
+        {"action": "*", "resource": "*", "effect": "deny"},
+        {"action": "agentiplex_get_state", "resource": "*", "effect": "allow"},
+        {"action": "agentiplex_put_state", "resource": "*", "effect": "allow"},
+        {"action": "agentiplex_send_message", "resource": "*", "effect": "allow"}
+      ]
+    }
+  },
+  "warming": false
 }
 ```
 
-Use the respective expert/critic token in their directories. Trust your daemon CA explicitly (for the runtime, `NODE_EXTRA_CA_CERTS` via `pass_env`; for CLI, `--ca-file`). Never disable certificate validation, pass the operator credential to the runtime, use the same token for multiple actors, or put secrets in prompts. Keep credentials outside the workspace. Native permissions are cooperative tool restrictions, not a sandbox or protection against malicious same-OS-user agents. Shared contract ownership remains a working agreement, not server-enforced write authorization.
+Use the respective expert/critic token, agent ID and role in their directories. Trust your daemon CA explicitly (for the runtime, `NODE_EXTRA_CA_CERTS` via `pass_env`; for CLI, `--ca-file`). Never disable certificate validation, pass the operator credential to the runtime, use the same token for multiple actors, or put secrets in prompts. Keep credentials outside the workspace. Native permissions are cooperative tool restrictions, not a sandbox or protection against malicious same-OS-user agents. Shared contract ownership remains a working agreement, not server-enforced write authorization.
 
 After the daemon is ready, run the existing [actor-owned contract commands](../../README.md#actor-owned-contract-direct-handovers) as operator using the configured HTTPS server and operator token. The first wait observes only the lead's first turn; the contract's final state proves overall completion.
 

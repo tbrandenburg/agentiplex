@@ -4,6 +4,8 @@ package examples_test
 
 import (
 	"crypto/rand"
+	"bufio"
+	"io"
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/hex"
@@ -51,6 +53,9 @@ func TestLiveACPActors(t *testing.T){
 		tokens[id]=token
 		if err=os.WriteFile(filepath.Join(secrets,id),[]byte(token+"\n"),0600);err!=nil{t.Fatal(err)}
 	}
+	// Report bounded, sanitized native log evidence only on failure. Synthetic
+	// inputs and ephemeral credentials; never upload the raw runtime home.
+	defer func(){if t.Failed(){logACPNativeFailure(t,l.run)}}()
 	cert,key:=filepath.Join(secrets,"server.crt"),filepath.Join(secrets,"server.key")
 	// Ephemeral private trust root for this loopback test, never skip TLS verification.
 	if out,err:=commandOutput(secrets,30*time.Second,l.env,"openssl","req","-x509","-newkey","rsa:2048","-nodes","-sha256","-days","1","-subj","/CN=localhost","-addext","subjectAltName=DNS:localhost,IP:127.0.0.1","-addext","basicConstraints=critical,CA:TRUE","-keyout",key,"-out",cert);err!=nil{t.Fatalf("generate test certificate: %v\n%s",err,out)}
@@ -81,15 +86,15 @@ func TestLiveACPActors(t *testing.T){
 		native:=map[string]any{
 			"$schema":"https://opencode.ai/config.json",
 			"model":map[string]string{"providerID":"opencode","model":"big-pickle"},
-			"permissions":permissions,
+			"default_agent":id,
+			"agents":map[string]any{id:map[string]any{"mode":"primary","description":id,"system":string(l.read("roles",id+".md")),"permissions":permissions}},
+			"plugins":[]any{},"skills":[]any{},"instructions":[]any{},"snapshots":false,"warming":false,
 			"mcp":map[string]any{"timeout":map[string]int{"execution":600000},"servers":map[string]any{"agentiplex":map[string]any{
 				"type":"remote","url":l.api+"/mcp","oauth":false,"codemode":false,"protocol":"auto","headers":map[string]string{"Authorization":"Bearer {file:"+filepath.Join(secrets,id)+"}"},
 			}}},
 		}
 		raw,err:=json.MarshalIndent(native,"","  ");if err!=nil{t.Fatal(err)}
 		if err=os.WriteFile(filepath.Join(dir,"opencode.json"),raw,0600);err!=nil{t.Fatal(err)}
-		// Reuse existing roles verbatim; instructions are loaded by OpenCode.
-		if err=os.WriteFile(filepath.Join(dir,"AGENTS.md"),l.read("roles",id+".md"),0600);err!=nil{t.Fatal(err)}
 		config+=fmt.Sprintf("    %s: {runtime: local, cwd: %q, token_file: %q}\n",id,dir,filepath.Join(secrets,id))
 	}
 	config+="delivery: {timeout: 60s, retry_delay: 1s, task_poll_interval: 1s}\n"
@@ -114,4 +119,30 @@ func TestLiveACPActors(t *testing.T){
 	for i,v:=range l.env{if strings.HasPrefix(v,"PATH="){l.env[i]="PATH="+l.run+":"+strings.TrimPrefix(v,"PATH=")}}
 	l.env=append(l.env,"AGENTIPLEX_SERVER="+l.api,"AGENTIPLEX_TOKEN_FILE="+filepath.Join(secrets,"operator"),"AGENTIPLEX_CA_FILE="+cert)
 	runDiscussionActors(l,workspace,true)
+}
+
+
+// Only log lines with known diagnostic markers. Do not copy entire logs,
+// config, prompts, headers, response bodies, or private runtime files.
+func logACPNativeFailure(t *testing.T,root string){
+	t.Helper()
+	count:=0
+	_ = filepath.WalkDir(filepath.Join(root,"jetstream","acp"),func(path string,d os.DirEntry,err error)error{
+		if err!=nil||d.IsDir()||!d.Type().IsRegular()||!strings.HasSuffix(path,".log")||count>=40{return nil}
+		f,err:=os.Open(path);if err!=nil{return nil}
+		defer f.Close()
+		info,err:=f.Stat();if err!=nil{return nil}
+		if info.Size()>256<<10{_,_=f.Seek(-256<<10,io.SeekEnd)}
+		sc:=bufio.NewScanner(f);sc.Buffer(make([]byte,4096),256<<10)
+		for sc.Scan()&&count<40{
+			line:=sc.Text()
+			lower:=strings.ToLower(line)
+			// Emit categories, not arbitrary native text that might include a
+			// provider secret. ACP numeric error codes are in the receipt.
+			for _,marker:=range []string{"certificate","self signed","unable to verify","connection refused","econnrefused","401 unauthorized","403 forbidden","invalid config","invalid schema","provider.auth","provider.api","provider.error","mcp connection failed","no primary agents","rate limit","too many requests","tool not found","permission denied"}{
+				if strings.Contains(lower,marker){t.Logf("native diagnostic: %s (%s)",marker,filepath.Base(path));count++;break}
+			}
+		}
+		return nil
+	})
 }

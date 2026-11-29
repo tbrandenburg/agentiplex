@@ -361,6 +361,17 @@ func TestDiscussionActorContractTransitions(t *testing.T) {
 		ds=append(ds,core.Delivery{ID:discussionActorID(fmt.Sprintf("discussion-actors-handoff-%d",h.Seq)),Target:h.To,Text:discussionActorText(h.Seq),State:"completed",Result:result})
 	}
 	if err:=verifyDiscussionActorReceipts(closed,ds,objective,"discussion-actors-1",false);err!=nil{t.Fatal(err)}
+	// Authenticated receipts must match both the server-set caller and the
+	// caller-scoped key; a claimed role or a valid but different token fails.
+	auth:=append([]core.Delivery(nil),ds...)
+	for i:=range auth{auth[i].Protocol="acp"}
+	for i,h:=range closed.Handoffs{
+		auth[i+1].Caller=h.From
+		auth[i+1].ID=fmt.Sprintf("%x",sha256.Sum256([]byte(h.From+"\x00"+fmt.Sprintf("discussion-actors-handoff-%d",h.Seq))))
+	}
+	if err:=verifyDiscussionActorReceipts(closed,auth,objective,"discussion-actors-1",true);err!=nil{t.Fatal(err)}
+	auth[1].Caller="critic"
+	if verifyDiscussionActorReceipts(closed,auth,objective,"discussion-actors-1",true)==nil{t.Fatal("accepted wrong authenticated caller")}
 	ds[1].State="uncertain"
 	if verifyDiscussionActorReceipts(closed,ds,objective,"discussion-actors-1",false)==nil{t.Fatal("accepted uncertain receipt")}
 	ds[1].State="completed";ds[1].ID=ds[0].ID
