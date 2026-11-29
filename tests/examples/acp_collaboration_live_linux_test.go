@@ -1,0 +1,117 @@
+//go:build linux
+
+package examples_test
+
+import (
+	"crypto/rand"
+	"crypto/tls"
+	"crypto/x509"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"net"
+	"net/http"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/tbrandenburg/agentiplex/core"
+)
+
+// Existing operator authentication is reused for REST, CLI and the read-only
+// contract watch. The agents never receive the operator credential.
+type acpOperatorTransport struct{
+	base http.RoundTripper
+	token string
+}
+func (a acpOperatorTransport) RoundTrip(req *http.Request)(*http.Response,error){
+	req=req.Clone(req.Context())
+	req.Header.Set("Authorization","Bearer "+a.token)
+	return a.base.RoundTrip(req)
+}
+
+func TestLiveACPActors(t *testing.T){
+	if os.Getenv("AGENTIPLEX_LIVE_ACP_ACTORS")!="1"{t.Skip("opt in to real native ACP collaboration")}
+	l:=newLiveRun(t,"discussion-team")
+	t.Cleanup(func(){_ = os.RemoveAll(l.run)})
+	for _,name:=range []string{"agentiplexd","agentiplex"}{l.build(name,"./cmd/"+name)}
+	binary,err:=exec.LookPath("opencode")
+	if err!=nil{t.Fatal(err)}
+	binary,err=filepath.Abs(binary);if err!=nil{t.Fatal(err)}
+	secrets:=filepath.Join(l.run,"secrets")
+	if err=os.Mkdir(secrets,0700);err!=nil{t.Fatal(err)}
+	tokens:=map[string]string{}
+	for _,id:=range []string{"operator","lead","expert","critic"}{
+		var bytes [32]byte
+		if _,err=rand.Read(bytes[:]);err!=nil{t.Fatal(err)}
+		token:=hex.EncodeToString(bytes[:])
+		tokens[id]=token
+		if err=os.WriteFile(filepath.Join(secrets,id),[]byte(token+"\n"),0600);err!=nil{t.Fatal(err)}
+	}
+	cert,key:=filepath.Join(secrets,"server.crt"),filepath.Join(secrets,"server.key")
+	// Ephemeral private trust root for this loopback test, never skip TLS verification.
+	if out,err:=commandOutput(secrets,30*time.Second,l.env,"openssl","req","-x509","-newkey","rsa:2048","-nodes","-sha256","-days","1","-subj","/CN=localhost","-addext","subjectAltName=DNS:localhost,IP:127.0.0.1","-addext","basicConstraints=critical,CA:TRUE","-keyout",key,"-out",cert);err!=nil{t.Fatalf("generate test certificate: %v\n%s",err,out)}
+	if err=os.Chmod(key,0600);err!=nil{t.Fatal(err)}
+	pem,err:=os.ReadFile(cert);if err!=nil{t.Fatal(err)}
+	roots:=x509.NewCertPool()
+	if !roots.AppendCertsFromPEM(pem){t.Fatal("invalid local CA")}
+	l.client=&http.Client{Timeout:5*time.Second,Transport:acpOperatorTransport{base:&http.Transport{Proxy:nil,TLSClientConfig:&tls.Config{RootCAs:roots,MinVersion:tls.VersionTLS12}},token:tokens["operator"]}}
+	listener,err:=net.Listen("tcp","127.0.0.1:0");if err!=nil{t.Fatal(err)}
+	addr:=listener.Addr().String()
+	listener.Close()
+	l.api="https://"+addr
+	// OpenCode runs with its private HOME; trust only the additional local
+	// certificate while preserving provider trust. No insecure TLS override.
+	l.env=append(l.env,"NODE_EXTRA_CA_CERTS="+cert)
+	config:=fmt.Sprintf("server:\n  listen: %q\n  public_url: %q\n  tls_cert_file: %q\n  tls_key_file: %q\nprotocols: {mcp: {enabled: true}}\nobservability: {dashboard: false}\nbroker: {storage: %q}\nsecurity: {operator_token_file: %q}\nruntimes:\n  local:\n    protocol: acp\n    command: [%q, acp]\n    pass_env: [NODE_EXTRA_CA_CERTS]\nregistry:\n  health_interval: 0s\n  agents:\n",addr,l.api,cert,key,filepath.Join(l.run,"jetstream"),filepath.Join(secrets,"operator"),binary)
+	workspace:=filepath.Join(l.run,"workspace")
+	if err=os.Mkdir(workspace,0700);err!=nil{t.Fatal(err)}
+	for _,id:=range []string{"lead","expert","critic"}{
+		dir:=filepath.Join(workspace,id)
+		if err=os.Mkdir(dir,0700);err!=nil{t.Fatal(err)}
+		// Native directory-scoped config. Same server name, distinct credential
+		// file in each directory; never include bearer values in prompts.
+		permissions:=[]map[string]string{{"action":"*","resource":"*","effect":"deny"}}
+		for _,tool:=range []string{"discover_agents","get_state","put_state","send_message","get_delivery","note","read_notes"}{
+			permissions=append(permissions,map[string]string{"action":"agentiplex_"+tool,"resource":"*","effect":"allow"})
+		}
+		native:=map[string]any{
+			"$schema":"https://opencode.ai/config.json",
+			"model":map[string]string{"providerID":"opencode","model":"big-pickle"},
+			"permissions":permissions,
+			"mcp":map[string]any{"timeout":map[string]int{"execution":600000},"servers":map[string]any{"agentiplex":map[string]any{
+				"type":"remote","url":l.api+"/mcp","oauth":false,"codemode":false,"protocol":"auto","headers":map[string]string{"Authorization":"Bearer {file:"+filepath.Join(secrets,id)+"}"},
+			}}},
+		}
+		raw,err:=json.MarshalIndent(native,"","  ");if err!=nil{t.Fatal(err)}
+		if err=os.WriteFile(filepath.Join(dir,"opencode.json"),raw,0600);err!=nil{t.Fatal(err)}
+		// Reuse existing roles verbatim; instructions are loaded by OpenCode.
+		if err=os.WriteFile(filepath.Join(dir,"AGENTS.md"),l.read("roles",id+".md"),0600);err!=nil{t.Fatal(err)}
+		config+=fmt.Sprintf("    %s: {runtime: local, cwd: %q, token_file: %q}\n",id,dir,filepath.Join(secrets,id))
+	}
+	config+="delivery: {timeout: 60s, retry_delay: 1s, task_poll_interval: 1s}\n"
+	cfgPath:=filepath.Join(l.run,"team.yaml")
+	if err=os.WriteFile(cfgPath,[]byte(config),0600);err!=nil{t.Fatal(err)}
+	l.daemon=l.spawn("daemon",l.run,l.env,filepath.Join(l.run,"agentiplexd"),"--config",cfgPath)
+	// Cleanup is LIFO: the daemon stops before the private directory is removed.
+	if err=l.waitReady(l.daemon,l.api+"/readyz",120*time.Second);err!=nil{t.Fatal(err)}
+	var agents []core.Agent
+	if err=l.get(l.api+"/api/v1/agents",&agents);err!=nil||len(agents)!=3{t.Fatalf("native roster: %v (%d agents)",err,len(agents))}
+	targets:=map[string]bool{}
+	for _,a:=range agents{
+		if a.Protocol!="acp"||a.ACP==nil||a.ACP.Runtime!="local"||a.Reachability!="reachable"||a.Endpoint==""||targets[a.Endpoint]{t.Fatalf("invalid native binding for %s",a.ID)}
+		targets[a.Endpoint]=true
+	}
+	// The shared observer executes the existing README's three operator
+	// commands. Its only subsequent writes are a retry of the original key.
+	for _,name:=range []string{"objective-actors.md","contract-actors.md"}{
+		if err=os.WriteFile(filepath.Join(workspace,name),l.read(name),0600);err!=nil{t.Fatal(err)}
+	}
+	// Prepend built CLI to PATH without exposing operator credentials to the runtime.
+	for i,v:=range l.env{if strings.HasPrefix(v,"PATH="){l.env[i]="PATH="+l.run+":"+strings.TrimPrefix(v,"PATH=")}}
+	l.env=append(l.env,"AGENTIPLEX_SERVER="+l.api,"AGENTIPLEX_TOKEN_FILE="+filepath.Join(secrets,"operator"),"AGENTIPLEX_CA_FILE="+cert)
+	runDiscussionActors(l,workspace,true)
+}

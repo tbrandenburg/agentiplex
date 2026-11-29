@@ -265,17 +265,22 @@ func verifyDiscussionActorTransition(old, next discussionActorContract) error {
 	return nil
 }
 
-func verifyDiscussionActorReceipts(a discussionActorContract, deliveries []core.Delivery, objective, rootKey string) error {
+func verifyDiscussionActorReceipts(a discussionActorContract, deliveries []core.Delivery, objective, rootKey string, authenticated bool) error {
 	if len(deliveries)!=len(a.Handoffs)+1 {return fmt.Errorf("extra or missing ordinary deliveries")}
-	expected:=map[string]struct{target,text string}{
-		discussionActorID(rootKey):{"lead",objective},
+	type receipt struct{target,text,caller string}
+	expected:=map[string]receipt{
+		discussionActorID(rootKey):{"lead",objective,""},
 	}
 	for _,h:=range a.Handoffs {
-		expected[discussionActorID(fmt.Sprintf("discussion-actors-handoff-%d",h.Seq))]=struct{target,text string}{h.To,discussionActorText(h.Seq)}
+		caller:=""
+		if authenticated{caller=h.From}
+		key:=fmt.Sprintf("discussion-actors-handoff-%d",h.Seq)
+		id:=fmt.Sprintf("%x",sha256.Sum256([]byte(caller+"\x00"+key)))
+		expected[id]=receipt{h.To,discussionActorText(h.Seq),caller}
 	}
 	for _,d:=range deliveries {
 		w,ok:=expected[d.ID]
-		if !ok || d.Target!=w.target || d.Text!=w.text || d.Kind!="" || d.ParentID!="" || d.Follow!=nil ||
+		if !ok || d.Target!=w.target || d.Text!=w.text || d.Caller!=w.caller || (authenticated && d.Protocol!="acp") || d.Kind!="" || d.ParentID!="" || d.Follow!=nil ||
 			d.State!="completed" || !(teamDelivery{Result:d.Result}).hasResult(){
 			return fmt.Errorf("invalid direct delivery: %s %s %s",d.ID,d.Target,d.State)
 		}
@@ -355,9 +360,9 @@ func TestDiscussionActorContractTransitions(t *testing.T) {
 	for _,h:=range closed.Handoffs{
 		ds=append(ds,core.Delivery{ID:discussionActorID(fmt.Sprintf("discussion-actors-handoff-%d",h.Seq)),Target:h.To,Text:discussionActorText(h.Seq),State:"completed",Result:result})
 	}
-	if err:=verifyDiscussionActorReceipts(closed,ds,objective,"discussion-actors-1");err!=nil{t.Fatal(err)}
+	if err:=verifyDiscussionActorReceipts(closed,ds,objective,"discussion-actors-1",false);err!=nil{t.Fatal(err)}
 	ds[1].State="uncertain"
-	if verifyDiscussionActorReceipts(closed,ds,objective,"discussion-actors-1")==nil{t.Fatal("accepted uncertain receipt")}
+	if verifyDiscussionActorReceipts(closed,ds,objective,"discussion-actors-1",false)==nil{t.Fatal("accepted uncertain receipt")}
 	ds[1].State="completed";ds[1].ID=ds[0].ID
-	if verifyDiscussionActorReceipts(closed,ds,objective,"discussion-actors-1")==nil{t.Fatal("accepted duplicate receipt")}
+	if verifyDiscussionActorReceipts(closed,ds,objective,"discussion-actors-1",false)==nil{t.Fatal("accepted duplicate receipt")}
 }

@@ -19,7 +19,7 @@ import (
 
 // Same running gateways as the ordinary and until-done quickstarts. The
 // observer never delegates, writes progress or supplies an actor's evidence.
-func runDiscussionActors(l *liveTeam,dir string) {
+func runDiscussionActors(l *liveTeam,dir string,authenticated bool) {
 	t:=l.t;t.Helper()
 	lines:=discussionActorCommands(t)
 	run:=func(command string,deadline time.Duration)string{
@@ -52,8 +52,7 @@ func runDiscussionActors(l *liveTeam,dir string) {
 	updates:=make(chan core.StateEntry,32)
 	watchErr:=make(chan error,1)
 	go func(){
-		client:=&http.Client{Transport:&http.Transport{Proxy:nil}}
-		defer client.CloseIdleConnections()
+		client:=&http.Client{Transport:l.client.Transport}
 		for ctx.Err()==nil{
 			req,err:=http.NewRequestWithContext(ctx,"GET",l.api+"/api/v1/state-watch/discussion-actors",nil)
 			if err!=nil{watchErr<-err;return}
@@ -132,7 +131,7 @@ func runDiscussionActors(l *liveTeam,dir string) {
 		if all{break}
 		time.Sleep(250*time.Millisecond)
 	}
-	if err:=verifyDiscussionActorReceipts(current,deliveries,*objective.Value,rootKey);err!=nil{t.Fatal(err)}
+	if err:=verifyDiscussionActorReceipts(current,deliveries,*objective.Value,rootKey,authenticated);err!=nil{t.Fatal(err)}
 	var final core.StateEntry
 	if err:=l.get(l.api+"/api/v1/state/discussion-actors/contract",&final);err!=nil || final.Value==nil || final.Revision!=revision{t.Fatal("closed contract rewritten",err)}
 	closed,err:=parseDiscussionActorMarkdown(*final.Value)
@@ -144,5 +143,6 @@ func runDiscussionActors(l *liveTeam,dir string) {
 	var after []core.DeliverySummary
 	if err:=l.get(l.api+"/api/v1/deliveries?limit=100",&after);err!=nil || len(after)!=len(prior)+len(deliveries){t.Fatal("reattachment created additional work",err)}
 	if err:=l.get(l.api+"/api/v1/state/discussion-actors/contract",&unchanged);err!=nil || unchanged.Revision!=revision || unchanged.Value==nil || *unchanged.Value!=*final.Value{t.Fatal("closed contract changed after reattachment",err)}
-	t.Log("PASS: same three read-only actors, observed evidence-backed Markdown checkboxes, direct ownership handovers, missing recovery rejection, revised draft and independent acceptance; no orchestration or middleware continuation.")
+	if authenticated{t.Log("PASS: all native ACP handover receipts carry the authenticated sending actor; no A2A gateways")}
+	t.Log("PASS: observed evidence-backed Markdown checkboxes, direct ownership handovers, missing recovery rejection, revised draft and independent acceptance; no orchestration or middleware continuation.")
 }

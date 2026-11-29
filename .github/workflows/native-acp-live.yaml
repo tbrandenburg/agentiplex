@@ -4,6 +4,13 @@ on:
     branches: [main]
     paths: &paths
       - 'core/**'
+      - 'examples/discussion-team/**'
+      - 'tests/examples/**'
+      - 'internal/adapters/mcp/**'
+      - 'internal/security/**'
+      - 'internal/daemon/**'
+      - 'internal/api/**'
+      - 'internal/cli/**'
       - 'internal/adapters/acp/**'
       - 'internal/adapters/execution/**'
       - 'go.mod'
@@ -20,7 +27,7 @@ concurrency:
 jobs:
   opencode-acp:
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
         with:
@@ -41,3 +48,7 @@ jobs:
           test "$(opencode --version)" = 'opencode v2.4.1'
       - name: Three real ACP sessions in one process
         run: AGENTIPLEX_LIVE_ACP=1 go test -count=1 -v -timeout 10m ./core -run '^TestOpenCodeACPLive$'
+      - name: Authenticated native ACP actor-owned contract
+        run: |
+          make dashboard-assets
+          AGENTIPLEX_LIVE_ACP_ACTORS=1 go test -count=1 -v -timeout 18m ./tests/examples -run '^TestLiveACPActors$'
