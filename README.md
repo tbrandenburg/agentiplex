@@ -15,6 +15,11 @@ work through shared MCP collaboration tools.
 
 [Quick start](#quick-start) · [Contract collaboration](#contract-driven-collaboration) · [Examples](#examples) · [Architecture](#architecture) · [Deploy](#installation-and-deployment) · [Docs](#documentation)
 
+![Agentiplex architecture: one durable core, native A2A, ACP and AHP execution, and authenticated MCP collaboration](docs/assets/architecture.svg)
+
+*Example: an A2A architect, an ACP developer and an AHP reviewer collaborate through one daemon, using authenticated MCP tools and durable shared state.*
+[Run this mixed-protocol team](examples/mixed-team/README.md).
+
 ## Why Agentiplex?
 
 **One small CLI. No prescribed workflow, model or agent runtime.**
@@ -259,8 +264,6 @@ Connect MCP hosts to `http://127.0.0.1:8080/mcp`.
 workspace content to model providers and grant shell access.
 
 ## Architecture
-
-![Agentiplex architecture: one durable core, native A2A, ACP and AHP execution, and authenticated MCP collaboration](docs/assets/architecture.svg)
 
 **`agentiplexd`** owns the broker-backed registry, queues, shared state and delivery
 workers; **`agentiplex`** is a remote HTTP CLI. Independent runtimes execute tasks.
