@@ -76,3 +76,18 @@ filter rather than empty discovery arguments (the earlier Kilo probe
 showed empty-argument instability) and records allowlisted architect
 error categories and argument/completion shapes. The precise prior
 failure is not yet established; all acceptance checks remain strict.
+
+Second provider-selection attempt (02cb4a2, job 142077131438): both
+provider probes behaved as expected, all four exact caller-scoped
+deliveries completed, but the independent native reviewer assertion
+failed (combined output/cardinality check). Deterministic contract
+passed (10.39s). State/restart acceptance was not reached. The pinned
+Pi host exposes assistant text before and between tool calls as separate
+markdown parts (agent-pi/src/mapping.ts). The real-model contract now
+requires exact final acknowledgement after the last native tool part,
+allowing intermediate narration only; deterministic and standalone
+whole-output checks remain strict. Turn identity, terminal status, one
+native turn, no active/queued work, state and restart invariants remain
+unchanged. Shape-only diagnostics distinguish remaining output and
+cardinality failures. This is a deliberate live transcript assertion
+change, not a confirmed explanation of the prior failure.

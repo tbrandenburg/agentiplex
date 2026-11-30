@@ -220,6 +220,15 @@ func waitNativeHost(t *testing.T, ctx context.Context, endpoint string) *ahp.Cli
 
 func assertNativeTurn(t *testing.T, ctx context.Context, client *ahp.Client, chat, id, marker string, count int) {
 	t.Helper()
+	assertNativeTurnOutput(t, ctx, client, chat, id, marker, count, false)
+}
+
+// Pi exposes text before and between tool calls as separate native markdown
+// parts. The live mixed contract requires the exact final acknowledgement
+// after the last tool call, not the absence of earlier narration. All
+// deterministic and standalone foundation checks retain exact whole output.
+func assertNativeTurnOutput(t *testing.T, ctx context.Context, client *ahp.Client, chat, id, marker string, count int, finalOnly bool) {
+	t.Helper()
 	wait(t, ctx, func() bool {
 		state := snapshotChat(t, ctx, client, chat)
 		for _, turn := range state.Turns {
@@ -229,16 +238,29 @@ func assertNativeTurn(t *testing.T, ctx context.Context, client *ahp.Client, cha
 			if turn.State != ahptypes.TurnStateComplete {
 				t.Fatalf("native turn ended in %s", turn.State)
 			}
-			var output strings.Builder
+			var output, final strings.Builder
+			markdownParts, toolParts := 0, 0
 			for _, part := range turn.ResponseParts {
-				if text, ok := part.Value.(*ahptypes.MarkdownResponsePart); ok {
-					output.WriteString(text.Content)
+				switch p := part.Value.(type) {
+				case *ahptypes.MarkdownResponsePart:
+					markdownParts++
+					output.WriteString(p.Content)
+					final.WriteString(p.Content)
+				case *ahptypes.ToolCallResponsePart:
+					toolParts++
+					final.Reset()
 				}
 			}
-			if strings.TrimSpace(output.String()) != marker || len(state.Turns) != count ||
-				state.ActiveTurn != nil || len(state.QueuedMessages) != 0 {
-				t.Fatal("incorrect native output, turn cardinality or pending state")
+			allExact := strings.TrimSpace(output.String()) == marker
+			finalExact := strings.TrimSpace(final.String()) == marker
+			outputOK := allExact
+			if finalOnly { outputOK = toolParts > 0 && finalExact }
+			if !outputOK || len(state.Turns) != count || state.ActiveTurn != nil || len(state.QueuedMessages) != 0 {
+				t.Fatalf("incorrect native output or cardinality: final_only=%t all_exact=%t final_exact=%t marker_occurrences=%d markdown_parts=%d tool_parts=%d output_bytes=%d final_bytes=%d turns=%d expected_turns=%d active=%t queued=%d",
+					finalOnly, allExact, finalExact, strings.Count(output.String(), marker), markdownParts, toolParts, output.Len(), final.Len(),
+					len(state.Turns), count, state.ActiveTurn != nil, len(state.QueuedMessages))
 			}
+			if finalOnly { t.Logf("native reviewer exact final acknowledgement after %d tool parts; whole transcript exact=%t", toolParts, allExact) }
 			return true
 		}
 		return false

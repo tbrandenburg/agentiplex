@@ -289,7 +289,7 @@ func verifyMixedChain(t *testing.T, ctx context.Context, cli func(...string) []b
 	})
 	review := deliveries[mixedID("developer", mixedKey)]
 	if review.ContextID != chat { t.Fatal("reviewer was not executed in existing native chat") }
-	assertNativeTurn(t, ctx, observer, chat, review.TaskID, "mixed finished reviewer", 1)
+	t.Log("all four exact caller-scoped deliveries completed; checking independent state and native turn")
 	verifyState := func() {
 		for key, value := range map[string]string{"requirement": mixedRequirement, "proposal": mixedProposal, "verdict": mixedVerdict} {
 			var entry struct { Namespace, Key, Value string; Revision uint64 }
@@ -298,6 +298,7 @@ func verifyMixedChain(t *testing.T, ctx context.Context, cli func(...string) []b
 		}
 	}
 	verifyState()
+	assertNativeTurnOutput(t, ctx, observer, chat, review.TaskID, "mixed finished reviewer", 1, counts == nil)
 	if counts != nil && (counts.developer.Load() != 4 || counts.reviewer.Load() != 4) { t.Fatal("incorrect native model request counts") }
 	t.Log("verified one operator activation, three authenticated MCP callers, three same-key handovers, four completed native deliveries")
 	restart()
@@ -317,7 +318,7 @@ func verifyMixedChain(t *testing.T, ctx context.Context, cli func(...string) []b
 		if a.TaskID != b.TaskID || a.ContextID != b.ContextID || string(a.Result) != string(b.Result) { t.Fatal("durable native reference/result changed across restart") }
 	}
 	verifyState()
-	assertNativeTurn(t, ctx, observer, chat, review.TaskID, "mixed finished reviewer", 1)
+	assertNativeTurnOutput(t, ctx, observer, chat, review.TaskID, "mixed finished reviewer", 1, counts == nil)
 	if counts != nil && (counts.developer.Load() != 4 || counts.reviewer.Load() != 4) { t.Fatal("native inference replay after restart") }
 	t.Log("mixed collaboration durable bindings, state and exact receipts survived daemon restart; no redispatch")
 }
