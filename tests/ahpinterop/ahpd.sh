@@ -2,7 +2,7 @@
 # Test-only, private configuration and pinned npm package versions.
 set -euo pipefail
 mode="${1:-}"
-case "$mode" in contract|live|provider|mixed) ;; *) echo "usage: $0 contract|live|provider|mixed" >&2; exit 2;; esac
+case "$mode" in contract|live|provider|mixed|mixed-live) ;; *) echo "usage: $0 contract|live|provider|mixed|mixed-live" >&2; exit 2;; esac
 repo="$(cd "$(dirname "$0")/../.." && pwd)"
 cd "$repo"
 scratch="$(mktemp -d)"
@@ -44,10 +44,27 @@ test -x "$AHPD_TEST_BIN"
 make dashboard-assets
 go build -mod=readonly -o "$AHPD_TEST_DAEMON" ./cmd/agentiplexd
 go build -mod=readonly -o "$AHPD_TEST_CLI" ./cmd/agentiplex
-if [[ "$mode" == mixed ]]; then
+if [[ "$mode" == mixed || "$mode" == mixed-live ]]; then
   test "$(opencode --version)" = 'opencode v2.4.1'
   go build -mod=readonly -o "$AHPD_TEST_RECEIVER" ./tests/mixedactor
-  (cd tests/ahpinterop && go test -mod=readonly -race -count=1 -v -timeout 8m -run '^TestMixedProtocolCollaboration$')
+  if [[ "$mode" == mixed-live ]]; then
+    (cd tests/ahpinterop && go test -mod=readonly -race -count=1 -v -timeout 16m -run '^TestMixedProtocolLive$') | tee "$scratch/live.log"
+    if grep -Fq -- '--- SKIP: TestMixedProtocolLive ' "$scratch/live.log"; then
+      if ! grep -Eq 'Kilo initial anonymous probe HTTP 429; live native execution not started|Live mixed collaboration NOT VERIFIED: confirmed initial isolated OpenCode and Kilo quota/rate limits; no team activation' "$scratch/live.log"; then
+        echo "Unexpected live skip" >&2
+        exit 1
+      fi
+      echo "Real-model mixed collaboration NOT VERIFIED: confirmed initial provider limit."
+      if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
+        echo "**Mixed live collaboration skipped (not verified):** initial provider quota/rate limit, before team activation." >> "$GITHUB_STEP_SUMMARY"
+      fi
+    elif ! grep -Fq -- '--- PASS: TestMixedProtocolLive ' "$scratch/live.log"; then
+      echo "Unexpected live test outcome" >&2
+      exit 1
+    fi
+  else
+    (cd tests/ahpinterop && go test -mod=readonly -race -count=1 -v -timeout 8m -run '^TestMixedProtocolCollaboration$')
+  fi
 else
   go build -mod=readonly -o "$AHPD_TEST_RECEIVER" ./examples/simulated-agent
   (cd tests/ahpinterop && go test -mod=readonly -race -count=1 -v -timeout 7m -run '^TestAhpdPiNativeInference$')

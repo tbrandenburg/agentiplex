@@ -16,6 +16,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -152,6 +153,11 @@ func freePort(t *testing.T) string {
 	return addr
 }
 
+
+// The pattern accepts only test-authored categories, numbers and booleans.
+// No model outputs, provider bodies, arguments, credentials or URLs.
+var architectDiagnostic = regexp.MustCompile(`^(invalid Kilo architect completion: json=(true|false) choices=[0-9]{1,6} provider_error=(true|false)|invalid assistant message: json=(true|false) assistant_role=(true|false)|invalid model arguments for (discover_agents|put_state|send_message|get_state): json=(true|false) object=(true|false) fields=[0-9]{1,6}|Kilo architect HTTP [0-9]{3} after activation|required MCP schema missing: (discover_agents|put_state|send_message|get_state)|architect MCP (discover_agents|put_state|send_message|get_state) failed|unexpected live architect phase|cannot encode inference request|cannot construct inference request|Kilo architect transport failed|architect stopped before verified collaboration or wrong final marker|incomplete architect tool call|unexpected architect tool identity or order|mixed actors not discovered|requirement write failed|wrong architect receipt|invalid actual verdict|architect inference budget exhausted)$`)
+
 func startFoundationProcess(t *testing.T, ctx context.Context, logPath string, env []string, name string, args ...string) *exec.Cmd {
 	t.Helper()
 	log, err := os.OpenFile(logPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0600)
@@ -169,6 +175,14 @@ func startFoundationProcess(t *testing.T, ctx context.Context, logPath string, e
 			raw, _ := os.ReadFile(logPath)
 			if len(raw) > 4000 {
 				raw = raw[len(raw)-4000:]
+			}
+			// The test-only architect emits fixed errors and bounded shape diagnostics.
+			// Match only the exact allowlisted forms, never arbitrary log contents.
+			if filepath.Base(logPath) == "receiver.log" {
+				for _, line := range strings.Split(string(raw), "\n") {
+					_, detail, ok := strings.Cut(line, "live architect: ")
+					if ok && architectDiagnostic.MatchString(detail) { t.Logf("architect diagnostic: %s", detail) }
+				}
 			}
 			// Log categories only, not arbitrary runtime text, prompts or tokens.
 			lower := strings.ToLower(string(raw))
@@ -206,6 +220,15 @@ func waitNativeHost(t *testing.T, ctx context.Context, endpoint string) *ahp.Cli
 
 func assertNativeTurn(t *testing.T, ctx context.Context, client *ahp.Client, chat, id, marker string, count int) {
 	t.Helper()
+	assertNativeTurnOutput(t, ctx, client, chat, id, marker, count, false)
+}
+
+// Pi exposes text before and between tool calls as separate native markdown
+// parts. The live mixed contract requires the exact final acknowledgement
+// after the last tool call, not the absence of earlier narration. All
+// deterministic and standalone foundation checks retain exact whole output.
+func assertNativeTurnOutput(t *testing.T, ctx context.Context, client *ahp.Client, chat, id, marker string, count int, finalOnly bool) {
+	t.Helper()
 	wait(t, ctx, func() bool {
 		state := snapshotChat(t, ctx, client, chat)
 		for _, turn := range state.Turns {
@@ -215,16 +238,29 @@ func assertNativeTurn(t *testing.T, ctx context.Context, client *ahp.Client, cha
 			if turn.State != ahptypes.TurnStateComplete {
 				t.Fatalf("native turn ended in %s", turn.State)
 			}
-			var output strings.Builder
+			var output, final strings.Builder
+			markdownParts, toolParts := 0, 0
 			for _, part := range turn.ResponseParts {
-				if text, ok := part.Value.(*ahptypes.MarkdownResponsePart); ok {
-					output.WriteString(text.Content)
+				switch p := part.Value.(type) {
+				case *ahptypes.MarkdownResponsePart:
+					markdownParts++
+					output.WriteString(p.Content)
+					final.WriteString(p.Content)
+				case *ahptypes.ToolCallResponsePart:
+					toolParts++
+					final.Reset()
 				}
 			}
-			if strings.TrimSpace(output.String()) != marker || len(state.Turns) != count ||
-				state.ActiveTurn != nil || len(state.QueuedMessages) != 0 {
-				t.Fatal("incorrect native output, turn cardinality or pending state")
+			allExact := strings.TrimSpace(output.String()) == marker
+			finalExact := strings.TrimSpace(final.String()) == marker
+			outputOK := allExact
+			if finalOnly { outputOK = toolParts > 0 && finalExact }
+			if !outputOK || len(state.Turns) != count || state.ActiveTurn != nil || len(state.QueuedMessages) != 0 {
+				t.Fatalf("incorrect native output or cardinality: final_only=%t all_exact=%t final_exact=%t marker_occurrences=%d markdown_parts=%d tool_parts=%d output_bytes=%d final_bytes=%d turns=%d expected_turns=%d active=%t queued=%d",
+					finalOnly, allExact, finalExact, strings.Count(output.String(), marker), markdownParts, toolParts, output.Len(), final.Len(),
+					len(state.Turns), count, state.ActiveTurn != nil, len(state.QueuedMessages))
 			}
+			if finalOnly { t.Logf("native reviewer exact final acknowledgement after %d tool parts; whole transcript exact=%t", toolParts, allExact) }
 			return true
 		}
 		return false
@@ -233,18 +269,19 @@ func assertNativeTurn(t *testing.T, ctx context.Context, client *ahp.Client, cha
 
 func TestAhpdPiNativeInference(t *testing.T) {
 	mode := os.Getenv("AHPD_TEST_MODE")
-	if mode == "" || mode == "mixed" {
+	if mode == "" || mode == "mixed" || mode == "mixed-live" {
 		t.Skip("requires dedicated ahpd/Pi gate")
 	}
 	if mode != "contract" && mode != "live" {
 		t.Fatal("unknown AHPD_TEST_MODE")
 	}
-	runFoundation(t, mode)
+	runFoundation(t, mode, "")
 }
 
-func runFoundation(t *testing.T, mode string) {
+func runFoundation(t *testing.T, mode, developerProvider string) {
 	t.Helper()
-	mixed := mode == "mixed"
+	mixed := mode == "mixed" || mode == "mixed-live"
+	liveMixed := mode == "mixed-live"
 	bin := os.Getenv("AHPD_TEST_BIN")
 	configHome := os.Getenv("AHPD_TEST_CONFIG_HOME")
 	daemon := os.Getenv("AHPD_TEST_DAEMON")
@@ -300,6 +337,7 @@ func runFoundation(t *testing.T, mode string) {
 	})
 	piTools := []string{"put_state", "send_message"}
 	if mixed { piTools = append(piTools, "get_state") }
+	if liveMixed { check(t, os.WriteFile(filepath.Join(piDir, "APPEND_SYSTEM.md"), []byte(mixedReviewerRole), 0600)) }
 	jsonFile(t, filepath.Join(piDir, "mcp-adapter.json"), map[string]any{
 		"settings": map[string]any{"allowInstall": false, "allowScriptToolSave": false},
 		"mcpServers": map[string]any{"agentiplex": map[string]any{
@@ -312,7 +350,7 @@ func runFoundation(t *testing.T, mode string) {
 	var calls *atomic.Int32
 	var mixedCalls *mixedInferenceCounts
 	var mixedModelURL string
-	if mixed {
+	if mode == "mixed" {
 		fixture, counts := mixedFixture(t)
 		mixedCalls, mixedModelURL = counts, fixture.URL
 		model, endpoint = "fixture-model", fixture.URL+"/v1"
@@ -344,7 +382,9 @@ func runFoundation(t *testing.T, mode string) {
 	// No provider or operator credentials, GitHub tokens or project extensions.
 	env := []string{"PATH="+os.Getenv("PATH"), "HOME="+home, "XDG_CONFIG_HOME="+configHome,
 		"PI_CODING_AGENT_DIR="+piDir, "NODE_EXTRA_CA_CERTS="+cert, "LANG=C.UTF-8"}
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+	lifetime := 5*time.Minute
+	if liveMixed { lifetime = 10*time.Minute }
+	ctx, cancel := context.WithTimeout(context.Background(), lifetime)
 	defer cancel()
 	startFoundationProcess(t, ctx, filepath.Join(root, "ahpd.log"), env, bin, "--config-file", filepath.Join(configDir, "config.json"))
 	ready, stop := context.WithTimeout(ctx, 90*time.Second)
@@ -377,7 +417,9 @@ func runFoundation(t *testing.T, mode string) {
 	_, receiverPort, err := net.SplitHostPort(receiverAddr)
 	check(t, err)
 	if mixed {
-		startFoundationProcess(t, ctx, filepath.Join(root, "receiver.log"), env, receiver, "--port", receiverPort, "--mcp", api+"/mcp", "--token-file", architectFile, "--ca-file", cert)
+		args := []string{"--port", receiverPort, "--mcp", api+"/mcp", "--token-file", architectFile, "--ca-file", cert}
+		if liveMixed { args = append(args, "--live-model", model) }
+		startFoundationProcess(t, ctx, filepath.Join(root, "receiver.log"), env, receiver, args...)
 	} else {
 		startFoundationProcess(t, ctx, filepath.Join(root, "receiver.log"), env, receiver, "--name", "architect", "--skill", "architecture", "--port", receiverPort)
 	}
@@ -393,7 +435,7 @@ func runFoundation(t *testing.T, mode string) {
 	stopReceiver()
 	config := fmt.Sprintf("server:\n  listen: %q\n  public_url: %q\n  tls_cert_file: %q\n  tls_key_file: %q\nprotocols: {mcp: {enabled: true}}\nbroker: {storage: %q}\nsecurity: {operator_token_file: %q}\nobservability: {dashboard: false}\nregistry:\n  health_interval: 0s\n  agents:\n    reviewer: {ahp_host: %q, ahp_chat: %q, token_file: %q}\n    architect: {url: %q, token_file: %q}\ndelivery: {timeout: 30s, retry_delay: 1s, task_poll_interval: 1s}\n",
 		apiAddr, api, cert, key, filepath.Join(root, "jetstream"), operatorFile, "ws://"+address, chat, reviewerFile, "http://"+receiverAddr, architectFile)
-	if mixed { config = mixedRegistry(t, root, config, api, developerFile, mixedModelURL) }
+	if mixed { config = mixedRegistry(t, root, config, api, developerFile, mixedModelURL, developerProvider, liveMixed) }
 	check(t, os.WriteFile(configPath, []byte(config), 0600))
 	daemonProcess := startFoundationProcess(t, ctx, filepath.Join(root, "daemon.log"), env, daemon, "--config", configPath)
 	httpClient := &http.Client{Timeout: 2*time.Second, Transport: &http.Transport{TLSClientConfig: &tls.Config{RootCAs: roots, MinVersion: tls.VersionTLS12}}}
