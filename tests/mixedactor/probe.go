@@ -18,11 +18,28 @@ import (
 // Probe the actual native OpenCode runtime in a separate disposable session
 // with no MCP endpoint or credentials. The normal adapter supplies its
 // allowlisted structured diagnostics; never infer quota from model text.
-func probeACP() (bool,error) {
+func probeACP(provider, model string) (bool,error) {
 	root,err:=os.MkdirTemp("","mixed-acp-probe-")
 	if err!=nil{return false,err}
 	defer os.RemoveAll(root)
 	config:=[]byte(`{"$schema":"https://opencode.ai/config.json","model":{"providerID":"opencode","model":"big-pickle"},"default_agent":"probe","agents":{"probe":{"mode":"primary","description":"Isolated availability probe","system":"Reply only with the requested text. Never use tools.","permissions":[{"action":"*","resource":"*","effect":"deny"}]}},"plugins":[],"skills":[],"instructions":[],"snapshots":false,"warming":false}`)
+	var native map[string]any
+	if err=json.Unmarshal(config,&native);err!=nil{return false,err}
+	switch provider {
+	case "opencode":
+		if model != "" { return false,errors.New("unexpected OpenCode model override") }
+	case "kilo":
+		if !strings.HasSuffix(model,":free") || strings.ContainsAny(model," \t\r\n") { return false,errors.New("explicitly free Kilo model required") }
+		native["model"]="kilo/nemotron"
+		native["providers"]=map[string]any{"kilo":map[string]any{
+			"package":"@opencode/ai/providers/openai-compatible",
+			"settings":map[string]string{"baseURL":"https://ai-gateway.kilo.ai/api/v1"},
+			"models":map[string]any{"nemotron":map[string]string{"modelID":model}},
+		}}
+	default: return false,errors.New("unknown ACP probe provider")
+	}
+	config,err=json.Marshal(native)
+	if err!=nil{return false,err}
 	if err=os.WriteFile(filepath.Join(root,"opencode.json"),config,0600);err!=nil{return false,err}
 	binary,err:=exec.LookPath("opencode")
 	if err!=nil{return false,err}

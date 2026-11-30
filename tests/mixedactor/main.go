@@ -49,12 +49,13 @@ func main() {
 	caFile := flag.String("ca-file", "", "test CA")
 	liveModel := flag.String("live-model", "", "explicit Kilo free model (empty uses deterministic actor)")
 	probe := flag.Bool("probe-acp", false, "isolated OpenCode availability check")
+	probeProvider := flag.String("probe-provider", "opencode", "isolated ACP provider: opencode or kilo")
 	flag.Parse()
 	if *probe {
-		limited, err := probeACP()
+		limited, err := probeACP(*probeProvider, *liveModel)
 		if err != nil { log.Fatal(err) }
-		if limited { fmt.Println("OpenCode initial isolated ACP probe provider.free-limit or provider.rate-limit"); os.Exit(75) }
-		fmt.Println("OpenCode isolated native ACP probe passed")
+		if limited { fmt.Printf("%s initial isolated ACP probe provider.free-limit or provider.rate-limit\n", *probeProvider); os.Exit(75) }
+		fmt.Printf("%s isolated native ACP probe passed\n", *probeProvider)
 		return
 	}
 	if *liveModel != "" && (!strings.HasSuffix(*liveModel, ":free") || strings.ContainsAny(*liveModel, " \t\r\n")) { log.Fatal("explicitly free Kilo model required") }

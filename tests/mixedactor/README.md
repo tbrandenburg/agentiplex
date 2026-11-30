@@ -39,21 +39,29 @@ Deterministic acceptance passed in PR #76: job 141395235386, 9.12s, no skips.
 The same contract runs with real inference via
 `bash tests/ahpinterop/ahpd.sh mixed-live`. Architect and reviewer use the
 fixed anonymous Kilo free model (default nvidia/nemotron-3.5-super-vl:free);
-developer uses native OpenCode's opencode/big-pickle. The independent A2A
+developer uses native OpenCode's opencode/big-pickle first, or the same
+explicit free Kilo model if the isolated OpenCode probe confirms a quota
+or rate limit. The independent A2A
 architect adds only a bounded model-driven tool loop with actual discovered
 MCP schemas. Models choose calls; the observer never executes them. The
 disposable role prompts require the same exact receipt/state/turn contract.
 This demonstrates real model tool use and handovers, not general reasoning
 quality or an unconstrained autonomous software-engineering team.
 
-Before starting the team, run the existing Kilo tool round-trip probe and
-a separate native OpenCode prompt with no MCP endpoint or credentials.
-Only a confirmed initial HTTP 429 or exact structured ACP quota/rate-limit
-failure is eligible for an explicit NOT VERIFIED skip. All post-activation
-errors fail, including rate limits, with no test-level retry or provider
-fallback. No production changes. The mandatory deterministic job remains
+Before starting the team, run the existing Kilo tool round-trip probe
+(required for architect and reviewer) and a separate native OpenCode prompt
+with no MCP endpoint or credentials. On the exact structured OpenCode
+quota/rate-limit outcome, probe Kilo through a fresh native ACP session.
+Use the selected native provider configuration unchanged for the developer.
+An initial Kilo HTTP 429, or confirmed quota limits in both isolated ACP
+probes, is eligible for an explicit NOT VERIFIED skip. Other probe errors
+fail; all post-activation errors fail, including rate limits. No retry or
+provider switch after team activation. If Kilo is selected all three actors
+share its IP-based quota; no additional provider credentials are needed. No production changes. The mandatory deterministic job remains
 unchanged; the live job is temporarily enabled on this PR branch to obtain
 evidence and is intended to be manual-only thereafter.
 
-Initial real-model acceptance pending CI. Kilo and OpenCode free-tier
+First three live attempts verified Kilo tool calling but skipped on the
+isolated OpenCode quota limit (Nov 29 and Nov 30). The new pre-activation
+Kilo alternative is pending CI verification. Kilo and OpenCode free-tier
 availability is not guaranteed. Synthetic inputs only.

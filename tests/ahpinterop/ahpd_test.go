@@ -239,10 +239,10 @@ func TestAhpdPiNativeInference(t *testing.T) {
 	if mode != "contract" && mode != "live" {
 		t.Fatal("unknown AHPD_TEST_MODE")
 	}
-	runFoundation(t, mode)
+	runFoundation(t, mode, "")
 }
 
-func runFoundation(t *testing.T, mode string) {
+func runFoundation(t *testing.T, mode, developerProvider string) {
 	t.Helper()
 	mixed := mode == "mixed" || mode == "mixed-live"
 	liveMixed := mode == "mixed-live"
@@ -399,7 +399,7 @@ func runFoundation(t *testing.T, mode string) {
 	stopReceiver()
 	config := fmt.Sprintf("server:\n  listen: %q\n  public_url: %q\n  tls_cert_file: %q\n  tls_key_file: %q\nprotocols: {mcp: {enabled: true}}\nbroker: {storage: %q}\nsecurity: {operator_token_file: %q}\nobservability: {dashboard: false}\nregistry:\n  health_interval: 0s\n  agents:\n    reviewer: {ahp_host: %q, ahp_chat: %q, token_file: %q}\n    architect: {url: %q, token_file: %q}\ndelivery: {timeout: 30s, retry_delay: 1s, task_poll_interval: 1s}\n",
 		apiAddr, api, cert, key, filepath.Join(root, "jetstream"), operatorFile, "ws://"+address, chat, reviewerFile, "http://"+receiverAddr, architectFile)
-	if mixed { config = mixedRegistry(t, root, config, api, developerFile, mixedModelURL, liveMixed) }
+	if mixed { config = mixedRegistry(t, root, config, api, developerFile, mixedModelURL, developerProvider, liveMixed) }
 	check(t, os.WriteFile(configPath, []byte(config), 0600))
 	daemonProcess := startFoundationProcess(t, ctx, filepath.Join(root, "daemon.log"), env, daemon, "--config", configPath)
 	httpClient := &http.Client{Timeout: 2*time.Second, Transport: &http.Transport{TLSClientConfig: &tls.Config{RootCAs: roots, MinVersion: tls.VersionTLS12}}}

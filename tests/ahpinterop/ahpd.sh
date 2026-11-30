@@ -50,7 +50,7 @@ if [[ "$mode" == mixed || "$mode" == mixed-live ]]; then
   if [[ "$mode" == mixed-live ]]; then
     (cd tests/ahpinterop && go test -mod=readonly -race -count=1 -v -timeout 16m -run '^TestMixedProtocolLive$') | tee "$scratch/live.log"
     if grep -Fq -- '--- SKIP: TestMixedProtocolLive ' "$scratch/live.log"; then
-      if ! grep -Eq 'Kilo initial anonymous probe HTTP 429; live native execution not started|Live mixed collaboration NOT VERIFIED: confirmed initial isolated OpenCode quota/rate limit; no team activation' "$scratch/live.log"; then
+      if ! grep -Eq 'Kilo initial anonymous probe HTTP 429; live native execution not started|Live mixed collaboration NOT VERIFIED: confirmed initial isolated OpenCode and Kilo quota/rate limits; no team activation' "$scratch/live.log"; then
         echo "Unexpected live skip" >&2
         exit 1
       fi

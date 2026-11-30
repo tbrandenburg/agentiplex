@@ -163,7 +163,7 @@ func mixedFixture(t *testing.T) (*httptest.Server, *mixedInferenceCounts) {
 	return srv, counts
 }
 
-func mixedRegistry(t *testing.T, root, config, api, developerFile, modelURL string, live bool) string {
+func mixedRegistry(t *testing.T, root, config, api, developerFile, modelURL, provider string, live bool) string {
 	t.Helper()
 	binary, err := exec.LookPath("opencode")
 	check(t, err)
@@ -187,8 +187,19 @@ func mixedRegistry(t *testing.T, root, config, api, developerFile, modelURL stri
 		"providers": map[string]any{"mock": map[string]any{"package": "@opencode/ai/providers/openai-compatible", "settings": map[string]string{"baseURL": modelURL+"/v1", "apiKey": "synthetic"}, "models": map[string]any{"m": map[string]any{}}}},
 	}
 	if live {
-		native["model"] = map[string]string{"providerID": "opencode", "model": "big-pickle"}
-		delete(native, "providers")
+		switch provider {
+		case "opencode":
+			native["model"] = map[string]string{"providerID": "opencode", "model": "big-pickle"}
+			delete(native, "providers")
+		case "kilo":
+			native["model"] = "kilo/nemotron"
+			native["providers"] = map[string]any{"kilo": map[string]any{
+				"package": "@opencode/ai/providers/openai-compatible",
+				"settings": map[string]string{"baseURL": kiloBase},
+				"models": map[string]any{"nemotron": map[string]string{"modelID": kiloModel(t)}},
+			}}
+		default: t.Fatal("missing preselected ACP inference provider")
+		}
 		native["agents"].(map[string]any)["developer"].(map[string]any)["system"] = mixedDeveloperRole
 	}
 	jsonFile(t, filepath.Join(dir, "opencode.json"), native)
@@ -211,7 +222,7 @@ type mixedDelivery struct {
 
 func TestMixedProtocolCollaboration(t *testing.T) {
 	if os.Getenv("AHPD_TEST_MODE") != "mixed" { t.Skip("requires dedicated mixed protocol gate") }
-	runFoundation(t, "mixed")
+	runFoundation(t, "mixed", "")
 }
 
 func verifyMixedChain(t *testing.T, ctx context.Context, cli func(...string) []byte, observer *ahp.Client, chat string, counts *mixedInferenceCounts, restart func()) {
