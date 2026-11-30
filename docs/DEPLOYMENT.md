@@ -117,22 +117,22 @@ registry:
   pools:  {reviewers: [architect]}
 ```
 
-- `url` (required): A2A base URL or Agent Card URL. Descriptions and skills come from the native card, never from YAML.
+- Choose one native binding per agent: `url` for an A2A base URL or Agent Card URL; `runtime` plus `cwd` for [managed ACP](ACP.md); or `ahp_host` plus `ahp_chat` for [external AHP](NATIVE-AHP.md). A2A descriptions and skills come from its native card, never from YAML. See the protocol guides for startup and recovery restrictions.
 - `registration.max_agents`: optional nonnegative limit on live A2A registrations this authenticated agent may create via MCP; absent or zero denies new registration. Removing an owned registration frees capacity. Delegated registration requires an explicitly allowed origin (including loopback), and does not create credentials. Existing ownership can be released even after lowering the limit.
 - `token_file`: inbound bearer credential bound to that agent ID through the same principal model as `security.agent_token_files`; required in secure mode. Use `security.agent_token_files` only for credential IDs that are not declared here; an ID credentialed in both places is rejected.
 - `outbound_token_file`: Agentiplex-to-recipient bearer credential, merged into the `delivery.token_files` mechanism by the agent's HTTPS origin (the origin must be allowed as usual). Agents sharing an origin must use the same secret; different secrets for one origin, or a conflict with `delivery.token_files`, are rejected. Allowlist, same-origin card validation, TLS verification and no-redirect rules are unchanged.
 - `groups` / `pools`: ID to member agent IDs (declared here or already registered).
 
-Unknown fields, duplicate YAML keys, invalid IDs, missing URLs, repeated or unknown members and inconsistent credentials fail startup before any write.
+Unknown fields, duplicate YAML keys, invalid IDs, invalid or conflicting protocol bindings, repeated or unknown members and inconsistent credentials are rejected. Do not assume a cross-record transaction or rollback of successful native provisioning.
 
 **Startup order:** open storage, auth and transport; validate and apply the registry (agents sorted by ID, then groups, then pools); only then listen. `/readyz` and the "ready" log line therefore imply the whole declaration was applied; any failure exits non-zero.
 
-**Semantics (additive, not authoritative):**
+**A2A semantics (additive, not authoritative):**
 - An identical existing registration is a no-op (no new record or event); if that endpoint is temporarily offline its stored card snapshot is reused.
 - A different URL for an already registered ID fails with an explicit error; work is never silently retargeted.
 - A new agent whose card cannot be resolved within `delivery.timeout` fails startup ("start the endpoint first, then restart"); no placeholder record or background retry exists. Agents registered before the failure remain; restart reapplies idempotently (there is no cross-record transaction).
 - Collections are written only when membership differs and affect new admissions only; queued or accepted deliveries keep their snapshots.
-- Omitted agents, groups and pools stay untouched; nothing is deleted. Runtime CLI/API edits to a declared collection are replaced by the declared membership on the next restart. Dynamic registration through the CLI/API stays available.
+- Omitted A2A agents, groups and pools stay untouched; nothing is deleted. Persisted ACP and AHP bindings must remain explicitly configured; see their protocol guides. Runtime CLI/API edits to a declared collection are replaced by the declared membership on the next restart. Dynamic registration through the CLI/API stays available.
 
 ### Principal model and access matrix
 

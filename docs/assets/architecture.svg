@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="540" viewBox="0 0 1000 540" role="img" aria-labelledby="title desc">
+  <title id="title">Agentiplex native protocol architecture</title>
+  <desc id="desc">CLI, dashboard and external clients enter one daemon. Its collaboration core uses durable JetStream and three native adapters for independent A2A endpoints, managed ACP sessions and external AHP chats. Actors return to the same API via authenticated MCP.</desc>
+  <style>
+    svg { --bg:#ffffff; --panel:#f6f8fa; --node:#ffffff; --line:#64748b; --text:#172033; --muted:#475569; --blue:#174ea6; --blue-bg:#eaf2ff; --teal:#08675e; --teal-bg:#e5f6f2; --purple:#7040a0; --purple-bg:#f3eafa; }
+    @media (prefers-color-scheme: dark) {
+      svg { --bg:#0d1117; --panel:#161b22; --node:#21262d; --line:#8293aa; --text:#e6edf3; --muted:#aebdce; --blue:#8eb8ff; --blue-bg:#182c49; --teal:#74ddc6; --teal-bg:#14352f; --purple:#d5b1ff; --purple-bg:#352448; }
+    }
+    text { font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; fill:var(--text); text-anchor:middle; }
+    .surface { fill:var(--bg); } .panel { fill:var(--panel); stroke:var(--line); stroke-width:1.4; }
+    .node { fill:var(--node); stroke:var(--line); stroke-width:1.4; }
+    .heading { font-size:19px; font-weight:650; } .label { font-size:16px; font-weight:600; }
+    .sub { font-size:13px; fill:var(--muted); } .rail { fill:none; stroke:var(--line); stroke-width:1.8; }
+    .a2a { fill:var(--blue-bg); stroke:var(--blue); } .acp { fill:var(--teal-bg); stroke:var(--teal); } .ahp { fill:var(--purple-bg); stroke:var(--purple); }
+    .b { fill:var(--blue); } .t { fill:var(--teal); } .p { fill:var(--purple); }
+    .native { stroke-width:1.7; } .mcp { stroke-dasharray:6 5; } .arrow { fill:var(--line); }
+  </style>
+  <defs><marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto-start-reverse"><path class="arrow" d="M0 0 L8 4 L0 8 Z"/></marker></defs>
+  <rect class="surface" width="1000" height="540" rx="14"/>
+  <g>
+    <rect class="node" x="85" y="24" width="200" height="43" rx="8"/><text class="label" x="185" y="51">CLI</text>
+    <rect class="node" x="300" y="24" width="200" height="43" rx="8"/><text class="label" x="400" y="51">Dashboard</text>
+    <rect class="node" x="515" y="24" width="200" height="43" rx="8"/><text class="label" x="615" y="51">External clients</text>
+  </g>
+  <rect class="panel" x="47" y="85" width="706" height="252" rx="12"/>
+  <text class="heading" x="400" y="109">agentiplexd</text>
+  <rect class="node" x="75" y="123" width="650" height="41" rx="7"/><text class="label" x="400" y="149">HTTP API · MCP · A2A ingress</text>
+  <path class="rail" d="M185 67 V77 H615 V123" marker-end="url(#arrow)"/>
+  <path class="rail" d="M400 67 V77 M615 67 V77"/>
+  <path class="rail" d="M400 164 V184" marker-end="url(#arrow)"/>
+  <rect class="node" x="75" y="184" width="650" height="58" rx="7"/>
+  <text class="heading" x="400" y="207">Collaboration core</text><text class="sub" x="400" y="226">Registry · Delivery · Capacity · Shared state</text>
+  <rect class="node" x="795" y="184" width="177" height="58" rx="7"/>
+  <text class="label" x="883.5" y="208">NATS JetStream</text><text class="sub" x="883.5" y="226">Durable storage</text>
+  <path class="rail" d="M725 213 H795" marker-start="url(#arrow)" marker-end="url(#arrow)"/>
+  <path class="rail" d="M185 242 V267" marker-end="url(#arrow)"/>
+  <path class="rail" d="M400 242 V267" marker-end="url(#arrow)"/>
+  <path class="rail" d="M615 242 V267" marker-end="url(#arrow)"/>
+  <rect class="a2a native" x="85" y="267" width="200" height="46" rx="7"/><text class="label b" x="185" y="295">A2A adapter</text>
+  <rect class="acp native" x="300" y="267" width="200" height="46" rx="7"/><text class="label t" x="400" y="295">ACP adapter</text>
+  <rect class="ahp native" x="515" y="267" width="200" height="46" rx="7"/><text class="label p" x="615" y="295">AHP adapter</text>
+  <path class="rail" d="M185 313 V366" marker-end="url(#arrow)"/>
+  <path class="rail" d="M400 313 V366" marker-end="url(#arrow)"/>
+  <path class="rail" d="M615 313 V366" marker-end="url(#arrow)"/>
+  <rect class="a2a native" x="85" y="366" width="200" height="68" rx="8"/><text class="label b" x="185" y="390">Architect</text><text class="sub" x="185" y="410">Independent A2A endpoint</text>
+  <rect class="acp native" x="300" y="366" width="200" height="68" rx="8"/><text class="label t" x="400" y="390">Developer</text><text class="sub" x="400" y="410">Managed ACP session</text>
+  <rect class="ahp native" x="515" y="366" width="200" height="68" rx="8"/><text class="label p" x="615" y="390">Reviewer</text><text class="sub" x="615" y="410">External AHP chat</text>
+  <path class="rail mcp" d="M615 434 V470 H25 V143 H75" marker-end="url(#arrow)"/>
+  <path class="rail mcp" d="M185 434 V470 M400 434 V470"/>
+  <text class="label" x="400" y="496">Authenticated MCP collaboration</text>
+  <text class="sub" x="400" y="516">Actors own inference and handovers · Agentiplex owns durable delivery</text>
+</svg>

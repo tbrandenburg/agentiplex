@@ -9,8 +9,9 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
 **Discover, message and coordinate independent agents — with durable state and delivery.**
-Agentiplex is lightweight, open-source collaboration middleware. Bring any A2A agent,
-connect MCP tools, and let your agents own their work.
+Agentiplex is lightweight, open-source collaboration middleware. Connect native A2A
+endpoints, managed ACP sessions and external AHP chats; let your agents own their
+work through shared MCP collaboration tools.
 
 [Quick start](#quick-start) · [Contract collaboration](#contract-driven-collaboration) · [Examples](#examples) · [Architecture](#architecture) · [Deploy](#installation-and-deployment) · [Docs](#documentation)
 
@@ -211,6 +212,14 @@ Inspired by [Syspilot's Contract Driven Development](https://github.com/enthali/
 and [Meta-Engineering Harnesses for AI-Native Software Production](https://arxiv.org/abs/2605.25665).
 Conceptual references, not protocol-conformance claims.
 
+### Native mixed-protocol team
+
+Run the verified A2A architect, ACP developer and AHP reviewer collaboration
+with one daemon and authenticated MCP tools. The deterministic run requires no
+model account or API key; optional real inference uses free providers.
+
+[Native mixed-team quickstart](examples/mixed-team/README.md).
+
 ### Connect your own agents
 
 With Agentiplex installed as above, start a daemon with embedded NATS and MCP,
@@ -237,6 +246,7 @@ Connect MCP hosts to `http://127.0.0.1:8080/mcp`.
 
 | Example | What it demonstrates |
 | --- | --- |
+| [Native mixed team](examples/mixed-team/README.md) | A2A, ACP and AHP collaboration, authenticated handovers and restart recovery. |
 | [Simulated team](#simulated-team-no-model-or-api-key) | Deterministic communication, persistence and recovery (`make demo-team`). |
 | [Three-agent discussion](#three-real-agents) | Real agents, shared notes and a verdict. |
 | [Contract-driven collaboration](#contract-driven-collaboration) | Durable continuation until the lead resolves the objective. |
@@ -250,29 +260,14 @@ workspace content to model providers and grant shell access.
 
 ## Architecture
 
-```mermaid
-flowchart LR
-    CLI["Remote CLI"]
-    UI["Live dashboard"]
-    Host["MCP host / agent"]
-    Client["A2A client"]
-    subgraph Daemon["agentiplexd"]
-        API["HTTP API · MCP · A2A ingress"]
-        Core["Registry · Messaging · Collaboration · State"]
-        API --> Core
-    end
-    CLI --> API
-    UI --> API
-    Host -->|MCP| API
-    Client -->|A2A| API
-    Core <-->|Durable state and queues| NATS[("NATS JetStream")]
-    Core -->|Native A2A| Agents["Independent agent endpoints"]
-    Agents -->|Optional MCP| API
-```
+![Agentiplex architecture: one durable core, native A2A, ACP and AHP execution, and authenticated MCP collaboration](docs/assets/architecture.svg)
 
 **`agentiplexd`** owns the broker-backed registry, queues, shared state and delivery
 workers; **`agentiplex`** is a remote HTTP CLI. Independent runtimes execute tasks.
-NATS JetStream provides durable messaging and KV storage, embedded or external.
+NATS JetStream provides durable messaging and KV storage, embedded or external
+(managed ACP currently requires embedded JetStream on Linux).
+A2A, ACP and AHP are execution boundaries; MCP exposes collaboration tools,
+not another required execution transport.
 
 Built in Go with the [A2A SDK](https://github.com/a2aproject/a2a-go),
 [MCP SDK](https://github.com/modelcontextprotocol/go-sdk),
@@ -315,9 +310,11 @@ Declare agents, groups and pools in YAML or register dynamically using the CLI/A
 
 ## Project status
 
-**v0.1 — MVP stabilization.** Native A2A and MCP, durable state, dashboard and
-single-daemon deployment are implemented. AHP, ACP, distributed ownership, HA
-and tenant isolation are future work. Agentiplex is not a model runtime,
+**v0.1 — MVP stabilization.** Native A2A, managed ACP and external AHP execution,
+MCP collaboration, durable state, dashboard and single-daemon deployment are
+implemented. [Mixed collaboration](examples/mixed-team/README.md) is verified
+with deterministic and real-model inference. Distributed ownership, HA and
+tenant isolation remain deferred. Agentiplex is not a model runtime,
 workflow engine, filesystem sandbox or exactly-once execution system.
 
 ## Documentation
@@ -325,7 +322,7 @@ workflow engine, filesystem sandbox or exactly-once execution system.
 | Topic | Guide |
 | --- | --- |
 | Direction and design | [Requirements](docs/PRD.md) · [Architecture](docs/ARCH.md) |
-| Protocols | [A2A](docs/A2A.md) · [MCP](docs/MCP.md) |
+| Protocols | [A2A](docs/A2A.md) · [ACP](docs/ACP.md) · [AHP](docs/NATIVE-AHP.md) · [MCP](docs/MCP.md) |
 | Collaboration | [Messaging, groups and pools](docs/COLLABORATION.md) · [Lifecycle and state](docs/STATE.md) |
 | Operations | [Dashboard](docs/DASHBOARD.md) · [Secure deployment](docs/DEPLOYMENT.md) |
 | Verification | [Foundation](docs/FOUNDATION.md) · [Demo](docs/DEMO.md) · [CI](docs/CI.md) |

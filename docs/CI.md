@@ -8,9 +8,12 @@ The Actions sidebar uses the following categories. Workflow filenames and existi
 | [Examples / Live / Three-agent quickstart](../.github/workflows/discussion-quickstart.yaml) | Live examples | README setup, ordinary discussion, native until-done and actor-owned read-only contracts | Relevant PR / main / manual |
 | [Examples / Live / Hybrid autonomous team](../.github/workflows/live-opencode.yaml) | Live examples | Shared provisioning and autonomous hybrid collaboration | Relevant PR / main / manual; `make live-check` |
 | [Examples / Live / Repository engineering team](../.github/workflows/repository-team-live.yaml) | Live examples | Five real agents on synthetic repositories; docs, defect, integration and contract scenarios | Relevant PR / manual |
+| [Examples / Live / Native ACP](../.github/workflows/native-acp-live.yaml) | Native ACP | Real session recall and authenticated scripted collaboration | Relevant PR / main / manual |
+| [Examples / Live / Native AHP](../.github/workflows/native-ahp-live.yaml) | Native AHP | Interop, daemon/fault recovery, scripted Pi MCP collaboration; optional real Pi inference | Relevant PR / main; live inference manual-only |
+| [Examples / Live / Mixed Protocol](../.github/workflows/mixed-protocol-live.yaml) | Mixed execution | Mandatory deterministic authenticated A2A/ACP/AHP contract; optional real-model contract | Relevant PR / main; live inference manual-only |
 | [Release](../.github/workflows/release.yaml) | Publication | Tagged, checked native binaries, Helm packages, OCI image and GitHub release | Version tags only |
 
-Use `Examples / Live / <scenario>` for model-dependent example workflows. Keep deterministic regressions in Checks, not behind model availability. Do not rename required status contexts (including Checks / test) without coordinating repository protection rules.
+Use `Examples / Live / <scenario>` for example workflows. Deterministic regressions remain mandatory in Checks or their dedicated workflow, never behind model availability. Do not rename required status contexts (including Checks / test) without coordinating repository protection rules.
 
 ## Contract verification
 
@@ -21,3 +24,13 @@ The three-agent quickstart also runs the documented until-done command with the 
 The repository engineering team live matrix includes `contract`. It executes the README's actual approval and native send commands with five native-role agents, observes the first failed-verification checkpoint, guards the approved checklist and objective in the test observer, requires distinct owner evidence and multiple completed PM activations without inactivity nudging, then independently verifies the actual patch. The executable workers have no MCP exceptions; the read-only coordinator delegates with blocking ask only. A second invocation must not schedule more work after closure. It uses synthetic inputs and the same credential-free runtime as the other live examples; it is not deterministic and provider availability can affect the outcome.
 
 For commands and operational limits, see [contract-driven mode](../examples/repository-team/README.md#contract-driven-mode-opt-in).
+
+## Native mixed protocol verification
+
+Run `bash tests/ahpinterop/ahpd.sh mixed` for the provider-free gate; run
+`bash tests/ahpinterop/ahpd.sh mixed-live` for optional real inference.
+See the [quickstart](../examples/mixed-team/README.md). Initial confirmed
+provider limits can produce an explicit NOT VERIFIED skip before activation;
+post-activation failures fail. A green workflow containing a skipped live
+job is not live acceptance. The November 30 successful live run is linked
+in the quickstart; it is not a reliability guarantee.

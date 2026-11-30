@@ -1,5 +1,8 @@
 # Examples: running real OpenCode agents
 
+For native A2A, ACP and AHP in one team without a gateway, see the
+[verified mixed-team quickstart](mixed-team/README.md).
+
 New here? Start with the [three-agent README quickstart](../README.md#three-real-agents) (gateway 0.9.3), a read-only topic discussion with no launcher script. The sections below describe the larger engineering examples.
 
 Applies to `repository-team` and `autonomous-team`. These start real, partly
