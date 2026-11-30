@@ -39,7 +39,7 @@ func runArchitectModel(ctx context.Context, endpoint, model, phase string, disco
 	var order []string
 	switch phase {
 	case architectStart:
-		instructions = `You are the architect. Design for the synthetic requirement that communication loss must latch the stop condition until explicit reset. Use the actual MCP tools in this order: discover_agents with {}; put_state with namespace mixed, key requirement, value explicit-reset-required, revision 0; send_message with target developer, text exactly "mixed: implement requirement", idempotencyKey mixed-handover. Check each result before proceeding. After successful receipt, reply only "mixed started architect". Do not use any other tools, retry, or change the key.`
+		instructions = `You are the architect. Design for the synthetic requirement that communication loss must latch the stop condition until explicit reset. Use the actual MCP tools in this order: discover_agents with {"skill":""} (empty skill means no filter); put_state with namespace mixed, key requirement, value explicit-reset-required, revision 0; send_message with target developer, text exactly "mixed: implement requirement", idempotencyKey mixed-handover. Check each result before proceeding. After successful receipt, reply only "mixed started architect". Do not use any other tools, retry, or change the key.`
 		marker = "mixed started architect"
 		order = []string{"discover_agents", "put_state", "send_message"}
 	case architectFinish:
@@ -73,13 +73,15 @@ func runArchitectModel(ctx context.Context, endpoint, model, phase string, disco
 		var reply modelReply
 		err = json.NewDecoder(io.LimitReader(resp.Body, 2<<20)).Decode(&reply)
 		resp.Body.Close()
-		if err != nil || len(reply.Choices) != 1 || (len(reply.Error) != 0 && string(reply.Error) != "null") { return "", errors.New("invalid Kilo architect completion") }
+		providerError := len(reply.Error) != 0 && string(reply.Error) != "null"
+		if err != nil || len(reply.Choices) != 1 || providerError { return "", fmt.Errorf("invalid Kilo architect completion: json=%t choices=%d provider_error=%t", err==nil, len(reply.Choices), providerError) }
 		choice := reply.Choices[0]
 		var message struct {
 			Role, Content string
 			ToolCalls []modelCall `json:"tool_calls"`
 		}
-		if json.Unmarshal(choice.Message,&message) != nil || message.Role != "assistant" { return "", errors.New("invalid assistant message") }
+		messageErr := json.Unmarshal(choice.Message,&message)
+		if messageErr != nil || message.Role != "assistant" { return "", fmt.Errorf("invalid assistant message: json=%t assistant_role=%t", messageErr==nil, message.Role=="assistant") }
 		if len(message.ToolCalls) == 0 {
 			if choice.FinishReason != "stop" || step != len(order) || strings.TrimSpace(message.Content) != marker {
 				return "", errors.New("architect stopped before verified collaboration or wrong final marker")
@@ -95,8 +97,9 @@ func runArchitectModel(ctx context.Context, endpoint, model, phase string, disco
 			}
 			seen[tc.ID] = true
 			var args map[string]any
-			if json.Unmarshal([]byte(tc.Function.Arguments), &args) != nil || args == nil || !architectArgs(tc.Function.Name,args) {
-				return "", fmt.Errorf("invalid model arguments for %s", tc.Function.Name)
+			argErr := json.Unmarshal([]byte(tc.Function.Arguments), &args)
+			if argErr != nil || args == nil || !architectArgs(tc.Function.Name,args) {
+				return "", fmt.Errorf("invalid model arguments for %s: json=%t object=%t fields=%d", tc.Function.Name, argErr==nil, args!=nil, len(args))
 			}
 			raw, err := call(tc.Function.Name,args)
 			if err != nil { return "", fmt.Errorf("architect MCP %s failed",tc.Function.Name) }
@@ -123,7 +126,7 @@ func runArchitectModel(ctx context.Context, endpoint, model, phase string, disco
 // operation. Reject, never fix, incorrect model arguments.
 func architectArgs(name string, a map[string]any) bool {
 	switch name {
-	case "discover_agents": return len(a)==0
+	case "discover_agents": return len(a)==0 || (len(a)==1 && a["skill"]=="")
 	case "put_state": return len(a)==4 && a["namespace"]=="mixed" && a["key"]=="requirement" && a["value"]=="explicit-reset-required" && a["revision"]==float64(0)
 	case "send_message": return len(a)==3 && a["target"]=="developer" && a["text"]=="mixed: implement requirement" && a["idempotencyKey"]=="mixed-handover"
 	case "get_state": return len(a)==2 && a["namespace"]=="mixed" && a["key"]=="verdict"

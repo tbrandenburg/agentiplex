@@ -16,6 +16,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -152,6 +153,11 @@ func freePort(t *testing.T) string {
 	return addr
 }
 
+
+// The pattern accepts only test-authored categories, numbers and booleans.
+// No model outputs, provider bodies, arguments, credentials or URLs.
+var architectDiagnostic = regexp.MustCompile(`^(invalid Kilo architect completion: json=(true|false) choices=[0-9]{1,6} provider_error=(true|false)|invalid assistant message: json=(true|false) assistant_role=(true|false)|invalid model arguments for (discover_agents|put_state|send_message|get_state): json=(true|false) object=(true|false) fields=[0-9]{1,6}|Kilo architect HTTP [0-9]{3} after activation|required MCP schema missing: (discover_agents|put_state|send_message|get_state)|architect MCP (discover_agents|put_state|send_message|get_state) failed|unexpected live architect phase|cannot encode inference request|cannot construct inference request|Kilo architect transport failed|architect stopped before verified collaboration or wrong final marker|incomplete architect tool call|unexpected architect tool identity or order|mixed actors not discovered|requirement write failed|wrong architect receipt|invalid actual verdict|architect inference budget exhausted)$`)
+
 func startFoundationProcess(t *testing.T, ctx context.Context, logPath string, env []string, name string, args ...string) *exec.Cmd {
 	t.Helper()
 	log, err := os.OpenFile(logPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0600)
@@ -169,6 +175,14 @@ func startFoundationProcess(t *testing.T, ctx context.Context, logPath string, e
 			raw, _ := os.ReadFile(logPath)
 			if len(raw) > 4000 {
 				raw = raw[len(raw)-4000:]
+			}
+			// The test-only architect emits fixed errors and bounded shape diagnostics.
+			// Match only the exact allowlisted forms, never arbitrary log contents.
+			if filepath.Base(logPath) == "receiver.log" {
+				for _, line := range strings.Split(string(raw), "\n") {
+					_, detail, ok := strings.Cut(line, "live architect: ")
+					if ok && architectDiagnostic.MatchString(detail) { t.Logf("architect diagnostic: %s", detail) }
+				}
 			}
 			// Log categories only, not arbitrary runtime text, prompts or tokens.
 			lower := strings.ToLower(string(raw))

@@ -65,3 +65,14 @@ First three live attempts verified Kilo tool calling but skipped on the
 isolated OpenCode quota limit (Nov 29 and Nov 30). The new pre-activation
 Kilo alternative is pending CI verification. Kilo and OpenCode free-tier
 availability is not guaranteed. Synthetic inputs only.
+
+First provider-selection attempt (d534ded, job 142073499880): Kilo tool
+round trip passed, native OpenCode free model quota limited, native ACP
+Kilo probe passed and selected Kilo. The first real A2A architect turn
+ended uncertain; only an invalid-response category was available. No
+replay or provider switch. Deterministic contract passed (11.87s).
+The next run requests a semantically equivalent explicit empty skill
+filter rather than empty discovery arguments (the earlier Kilo probe
+showed empty-argument instability) and records allowlisted architect
+error categories and argument/completion shapes. The precise prior
+failure is not yet established; all acceptance checks remain strict.
