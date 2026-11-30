@@ -79,13 +79,15 @@ credentials and trusted TLS, and supply their role instructions. For
 OpenCode with a private CA, allowlist `NODE_EXTRA_CA_CERTS` in `pass_env`.
 See [ACP](../../docs/ACP.md), [AHP](../../docs/NATIVE-AHP.md) and
 [MCP](../../docs/MCP.md). Start the daemon with your completed config,
-then use the existing CLI with your configured server, operator token and CA:
+then use the existing CLI with your configured server, operator token and CA
+(replace these example values):
 
 ```sh
-agentiplex agents list
-agentiplex send architect "Review requirement 42" --wait
-agentiplex messages list
-agentiplex state get mixed verdict
+ap() { agentiplex --server https://127.0.0.1:8080 --token-file /secure/operator --ca-file /secure/ca.crt "$@"; }
+ap agents list
+ap send architect "Review requirement 42" --wait
+ap messages list
+ap state get mixed verdict
 ```
 
 These commands illustrate normal operator use; your agents must implement
