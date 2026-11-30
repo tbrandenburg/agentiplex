@@ -57,13 +57,12 @@ An initial Kilo HTTP 429, or confirmed quota limits in both isolated ACP
 probes, is eligible for an explicit NOT VERIFIED skip. Other probe errors
 fail; all post-activation errors fail, including rate limits. No retry or
 provider switch after team activation. If Kilo is selected all three actors
-share its IP-based quota; no additional provider credentials are needed. No production changes. The mandatory deterministic job remains
-unchanged; the live job is temporarily enabled on this PR branch to obtain
-evidence and is intended to be manual-only thereafter.
+share its IP-based quota; no additional provider credentials are needed.
+No production changes. The mandatory deterministic job runs on relevant
+PRs and main pushes; the live job runs only on manual workflow dispatch.
 
 First three live attempts verified Kilo tool calling but skipped on the
-isolated OpenCode quota limit (Nov 29 and Nov 30). The new pre-activation
-Kilo alternative is pending CI verification. Kilo and OpenCode free-tier
+isolated OpenCode quota limit (Nov 29 and Nov 30). The pre-activation Kilo alternative subsequently passed end-to-end. Kilo and OpenCode free-tier
 availability is not guaranteed. Synthetic inputs only.
 
 First provider-selection attempt (d534ded, job 142073499880): Kilo tool
@@ -91,3 +90,30 @@ native turn, no active/queued work, state and restart invariants remain
 unchanged. Shape-only diagnostics distinguish remaining output and
 cardinality failures. This is a deliberate live transcript assertion
 change, not a confirmed explanation of the prior failure.
+
+## Acceptance evidence (November 30, 2026)
+
+Exact test head `9d5a093`: [mixed CI](https://github.com/tbrandenburg/agentiplex/actions/runs/46484543139).
+The deterministic contract passed in 9.27s (job 142080466112). The
+real-model mixed contract passed in 37.05s, without skips (job
+142080466562). Kilo tool round trip passed, OpenCode free-model quota
+rejection triggered the isolated native ACP Kilo probe, and Kilo was
+selected for the entire run. One operator activation, three authenticated
+MCP handovers using the same caller-scoped key, four completed native
+deliveries, independent shared-state verification, exact final native AHP
+acknowledgement after six tool parts, and stable bindings and receipts
+across daemon restart all passed. Intermediate narration was present;
+whole-transcript equality was false. No redispatch or provider switch.
+All eight general Checks jobs and all required native AHP regression
+jobs passed; standalone AHP live inference was intentionally skipped.
+
+This is one successful real-model mixed run, not a statistical reliability
+claim. The OpenCode-first branch has not completed a full real-model
+mixed run because its free quota was unavailable. The new combined
+both-ACP-probes-limited skip path and initial Kilo HTTP 429 path have not
+been exercised end-to-end in this variant. The earlier isolated OpenCode
+quota skip was verified before the alternative was introduced. The live
+scenario uses fixed role instructions and validates receipts, state and
+turns; it does not prove general autonomous reasoning quality. All three
+actors used the same Kilo free model in the successful run. Live CI is
+manual-only; the deterministic gate remains provider-independent.

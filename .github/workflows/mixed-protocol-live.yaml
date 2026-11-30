@@ -48,8 +48,8 @@ jobs:
         run: bash tests/ahpinterop/ahpd.sh mixed
 
   mixed-protocol-live:
-    # Temporarily exercise this acceptance branch; restore manual-only after proof.
-    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.head_ref == 'feature/mixed-protocol-real-inference')
+    # External inference is optional; the deterministic contract is mandatory.
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
