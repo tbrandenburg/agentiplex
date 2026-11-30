@@ -1,6 +1,6 @@
 # Agentiplex — Product Requirements Document
 
-**Status:** Initial proposal / v0.1 demonstrator baseline  
+**Status:** v0.1 requirements baseline; priorities below retain original milestones  
 **Companion:** [Architecture](ARCH.md)
 
 ## 1. Product vision
@@ -29,13 +29,13 @@ The initial motivating scenario is a small engineering organization: architect, 
 - Honest reliability: distinguish durable enqueue, delivery, acceptance, execution and completion. At-least-once transport is not exactly-once agent execution.
 - Collaboration rather than orchestration: no prescribed workflow graph or central LLM decides who works next.
 
-A2A is the initial protocol. AHP (host/session control), ACP (runtime integration) and MCP (tools/resources) are future, complementary adapters, not equivalent message transports.
+Native A2A endpoints, managed ACP sessions and external AHP chats are implemented execution boundaries. MCP exposes shared collaboration tools and is not an equivalent outbound execution transport. Authenticated mixed collaboration and restart recovery have passed deterministic and real-model acceptance; see [mixed-team](../examples/mixed-team/README.md). Distributed ownership, HA, federation and tenant isolation remain deferred.
 
 ## 4. User journeys
 
-1. **Join:** an operator registers an existing A2A endpoint under a stable logical identity; Agentiplex resolves its Agent Card, stores metadata and publishes it in the catalog.
+1. **Join:** an operator registers an existing A2A endpoint, configures a managed ACP session or binds an existing AHP chat under a stable logical identity. A2A Agent Cards are published in the catalog.
 2. **Discover:** a client locates registered agents by ID, advertised skill, tag or configured group.
-3. **Communicate:** a CLI or A2A client submits a message to a registered recipient; Agentiplex durably queues it and invokes the recipient's native A2A endpoint.
+3. **Communicate:** a CLI or A2A client submits a message to a registered recipient; Agentiplex durably queues it and invokes the recipient's configured native execution boundary.
 4. **Collaborate:** a sender broadcasts to all members of a team or dispatches work to one eligible member of a worker pool.
 5. **Recover:** a recipient can stop, miss a delivery, restart and receive retained work. Operators see the true delivery outcome and can inspect failed or uncertain work.
 6. **Operate:** a user can start the daemon, register agents, inspect catalog and delivery events, and restart the infrastructure without losing committed state.
@@ -66,7 +66,7 @@ P0 is the first usable demo and release gate. P1 follows if the foundation works
 | DEP-01 | P1 | Package a non-root OCI image and Docker Compose example using persistent external NATS; provide a basic single-replica Helm deployment when tested. |
 | SEC-01 | P2 | Authenticated identities, per-agent authorization, TLS, secret management and tenant boundaries for network-accessible deployments. |
 | HA-01 | P2 | Multi-replica daemon coordination, replicated JetStream, safe ownership/reconciliation, failover tests and operational SLOs. |
-| EXT-01 | P2 | AHP, ACP and MCP adapters; catalog import/federation and additional discovery/transport integrations where justified. |
+| EXT-01 | P2 | Catalog import/federation and additional discovery/transport integrations where justified. Native AHP/ACP execution and MCP collaboration are implemented. |
 
 P0 includes loopback binding and restricted outbound endpoints (see architecture); SEC-01 is not permission to expose an unauthenticated service.
 
@@ -108,4 +108,4 @@ No agent framework, workflow engine, proprietary agent messaging protocol, vecto
 - Policies for ambiguous delivery, operator replay, retention and durable inbound A2A task storage.
 - Whether to offer external adapters as public Go extension packages after the first implementation.
 
-See [ARCH.md](ARCH.md) for the proposed implementation. No requirements in this document are claimed implemented yet.
+See [ARCH.md](ARCH.md) for the implemented architecture and [CI.md](CI.md) for verification. The original priority table is not a complete implementation-status matrix; the documented CI evidence defines the tested scope.

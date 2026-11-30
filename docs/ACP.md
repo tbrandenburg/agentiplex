@@ -18,7 +18,7 @@ registry:
 
 Create the directories and configure the native runtime in each workspace. The A2A agent must already be reachable. Start `agentiplexd --config team.yaml`; use existing `agents list`, `send lead "..." --wait`, and `messages status ID`. The ACP test model and native configuration belong in the workspace, not the middleware.
 
-The daemon launches one process per declared runtime, directly (no shell), with a private persistent runtime HOME under the embedded storage directory and an explicit environment allowlist. Only named provider variables in `pass_env` are forwarded. The process runs as the daemon OS user: neither separate directories, private HOME nor ACP permission callbacks are an OS security sandbox. Do not run untrusted agents or use daemon credentials in runtime configuration. Shared-process authenticated MCP actor identity is a separate acceptance gate; do not treat these sessions as authenticated actors.
+The daemon launches one process per declared runtime, directly (no shell), with a private persistent runtime HOME under the embedded storage directory and an explicit environment allowlist. Only named provider variables in `pass_env` are forwarded. The process runs as the daemon OS user: neither separate directories, private HOME nor ACP permission callbacks are an OS security sandbox. Do not run untrusted agents or use daemon credentials in runtime configuration. Separate sessions do not themselves establish MCP identity. Authenticated directory-specific configuration is verified as described below.
 
 The registry stores the native session ID, canonical cwd and a configuration fingerprint. Startup restores bindings before delivery workers. On an unsupported or failed session load, the agent stays unavailable; no replacement conversation is created. If session creation was interrupted, or an earlier accepted/attempting ACP turn is unobservable, the registry retains a blocked entry and existing delivery records are reconciled as uncertain, never replayed. Inspect the records and independently establish that prior execution stopped. To deliberately start a new conversation, remove the old agent using the existing operator API/CLI after pending deliveries/collections are resolved, then restart with the declaration; this is not continuation of the old session.
 
@@ -27,3 +27,8 @@ Linux parent-death signaling stops the direct managed child if the daemon dies, 
 ## Authenticated collaboration (trusted local actors)
 
 The native ACP actor test uses existing HTTPS MCP authentication, one distinct agent token per directory and the runtime's native configuration. No new identity protocol or collaboration tool is needed. See [discussion-team native ACP notes](../examples/discussion-team/ACP.md). The runtime is not an OS sandbox; file-based credentials are not protected from a malicious same-user process. The real actor-owned acceptance test is the gate for this configuration, not the earlier marker-recall test.
+
+The [mixed-team acceptance](../examples/mixed-team/README.md) also verifies a
+native ACP developer exchanging authenticated handovers with independent A2A
+and AHP actors. Provider selection in the optional live test occurs before
+activation only; it is not a production fallback feature.

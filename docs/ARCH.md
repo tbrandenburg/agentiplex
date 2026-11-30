@@ -1,6 +1,6 @@
 # Agentiplex — Architecture
 
-**Status:** Initial design proposal / v0.1 demonstrator  
+**Status:** v0.1 implemented baseline with historical design refinements  
 **Requirements:** [PRD](PRD.md)
 
 ## 1. Architecture decisions
@@ -10,35 +10,34 @@
 | One Go module; library-first modular monolith | Small public API, minimal glue, easy local build and future embedding. |
 | Separate `agentiplexd` and `agentiplex` binaries | Headless daemon owns state and lifecycle; remote CLI uses the daemon API, never local database files. |
 | NATS JetStream is an explicit infrastructure dependency | Reuse broker persistence, pull consumers, ACK/retry, KV, pub/sub and clustering; no generic broker abstraction or custom queue. |
-| Native A2A 1.0 HTTP at the boundaries | Interoperate with existing agents and clients using official SDKs; NATS is internal, not a new claimed A2A binding. |
+| Native A2A, ACP and AHP execution | Use pinned SDKs at native boundaries; NATS remains internal infrastructure. |
 | AI Catalog as publication/discovery representation | Use existing catalog types and validation. JetStream KV implements the local mutable registry; no custom discovery standard. |
 | No workflow orchestration | Supply communication primitives; applications own contracts, routing intent and reasoning. |
 | Deployment via configuration | Same daemon for native, OCI and Kubernetes; platform packaging outside the Go core. Agents on other hosts need bidirectional HTTPS only: see [distributed deployment](DEPLOYMENT.md#distributed-deployment-agents-on-other-hosts). |
 
-These are proposed initial decisions, not evidence of a working implementation.
+The current baseline is implemented; see [CI](CI.md) for executable acceptance.
+Later sections retain historical design context and proposed extensions.
 
 ## 2. System context
 
-```mermaid
-flowchart TB
-    CLI[agentiplex CLI] -->|Admin HTTP API| API
-    UI[Optional dashboard] -->|HTTP and SSE| API
-    Caller[Independent A2A client] -->|A2A HTTP| IN
-    subgraph D[agentiplexd]
-        API[API and lifecycle] --> Core[Agentiplex Go core]
-        IN[A2A ingress] --> Core
-        Core --> Cat[Registry and AI Catalog]
-        Core --> Bus[Messaging and delivery worker]
-        Bus --> OUT[A2A client adapter]
-    end
-    Cat --> JS[(NATS JetStream and KV)]
-    Bus <--> JS
-    OUT -->|A2A HTTP| OC[External A2A agent gateway]
-    OUT -->|A2A HTTP| Mock[Independent A2A agent services]
-    OC -->|ACP stdio| Runtime[Agent runtime]
-```
+![Agentiplex architecture](assets/architecture.svg)
 
-Agentiplex is both an A2A server (ingress) and client (egress). Each A2A interaction has client/server roles; a server-only agent does not automatically initiate outbound requests. Existing third-party A2A gateways remain unchanged. Mock agents or external A2A clients can initiate work with the daemon. A later MCP adapter can expose collaboration tools to agent runtimes.
+Agentiplex provides A2A ingress and outbound A2A execution, managed ACP
+sessions and outbound AHP execution against existing host-owned chats.
+MCP exposes the same shared collaboration tools to authenticated actors.
+The daemon is not a model runtime, agent harness or workflow engine.
+Agents own tools, inference and handovers; the core owns durable delivery
+and shared state. One daemon per JetStream namespace.
+
+| Boundary | Ownership and capacity |
+|---|---|
+| A2A | Independent endpoint owns execution; capacity by resolved endpoint. |
+| ACP | Operator-configured managed local process; independent persisted sessions, capacity by native session. Linux with embedded synchronous JetStream. |
+| AHP | External host owns session/chat; capacity by canonical host origin and exact chat URI. |
+| MCP | Authenticated collaboration tools; not outbound execution or a required gateway. |
+
+See [ACP](ACP.md), [AHP](NATIVE-AHP.md), [MCP](MCP.md) and the
+[verified mixed-team quickstart](../examples/mixed-team/README.md).
 
 ## 3. Component boundaries
 
@@ -47,26 +46,48 @@ Agentiplex is both an A2A server (ingress) and client (egress). Each A2A interac
 | Registry | Stable local IDs, endpoint/card metadata, membership, reachability observations, registration CRUD | A2A card resolver, JetStream KV |
 | Catalog | Generate and validate current catalog; standard publication path | AI Catalog Go SDK |
 | Messaging | Submission, subject conventions, direct/broadcast/pool intent, durable enqueue receipts | nats.go JetStream |
-| Delivery | Durable consumption, A2A request/task correlation, retry classification, per-agent concurrency, recovery | JetStream consumers, A2A client |
+| Delivery | Durable consumption, native reference correlation, retry classification, capacity reservations, recovery | JetStream consumers, A2A/ACP/AHP clients |
 | State | Namespaced application state, revisions, bounded values | JetStream KV |
 | A2A ingress | Agent Card, structured operation requests, bus-task status, protocol errors | Official A2A server SDK |
+| MCP | Authenticated discovery, messaging, receipts and shared state tools | MCP Go SDK |
 | Daemon | Configuration, wiring, process lifecycle, health/readiness | Go standard library |
 | Admin API / CLI | Explicit operator commands and queries | net/http, Cobra, Viper |
 | Observability | Correlation, structured logs, event feed, optional dashboard | log/slog, SSE, embed; Prometheus/OTel as needed |
 
-Outbound delivery consumes a narrow execution interface (resolve, capacity key, submit and observe). A2A remains the only production implementation in this step. Each registry entry and admitted recipient stores its protocol, registration address, opaque target and adapter-provided capacity key. The worker routes by the persisted protocol, never by URL shape. The adapter normalizes native execution states and preserves the native result. Endpoint reservations remain unchanged; later ACP sessions and AHP chats may use different capacity keys. Legacy records without a protocol or capacity key are A2A records keyed by endpoint, and discovery metadata can be read from the existing card. Existing JSON field names (cardUrl, endpoint, taskId, card) are retained; the Go API now exposes the native card as raw JSON, the task ID as a string and normalized discovery metadata in Agent.Metadata. Native A2A ingress and catalog publication remain A2A-specific. Protocol-specific provisioning stays outside this read-only resolver: an ACP adapter must correlate session/prompt with its own durable execution reference and must not claim recovery from a session ID alone; an AHP adapter can map hosted chat turns and subscribed state to the same observation contract. The core does not assume either protocol supports replay. Register a target through one protocol only; cross-protocol aliases of the same underlying session are not automatically recognized. The durable delivery record and conservative ambiguous-outcome policy remain owned by the core. No new runtime or plugin manager is introduced.
+Outbound delivery consumes the narrow execution interface in
+`internal/adapters/execution`: `ResolveAgent`, `CapacityKey`, `Submit` and
+`Observe`. All three native execution adapters are implemented. The worker
+routes by persisted protocol, not URL shape. Registration stores a stable
+logical actor ID, protocol, opaque target and capacity key; admitted
+deliveries retain their binding and native execution reference. Actor ID,
+runtime/host, session/chat, capacity boundary, delivery ID and native
+execution ID are distinct. Resolution is nonactivating and observation is
+read-only. Persist attempting intent before side effects; accepted work
+is observed by its exact reference. Loss or ambiguous submission is
+uncertain, never permission to replay. ACP acceptance is local admission,
+not a separate remote acknowledgement; AHP acceptance requires the
+correlated authoritative host echo. Neither a restored session nor a
+reachable host proves that a prior turn completed.
+
+A2A ingress and AI Catalog publication remain A2A-specific. Legacy A2A
+records without protocol/capacity fields retain endpoint semantics.
+Cross-protocol aliases of one underlying target are not automatically
+recognized. No generic runtime/plugin manager or provider failover is
+introduced. Authenticated MCP identity comes from credentials, not model
+text. Shared state is not tenant isolation; trusted same-OS runtimes are
+not sandboxes.
 
 Keep domain types small. Use SDK types at protocol boundaries; preserve native A2A messages rather than lossy text-only conversion. Avoid duplicating SDK protocol models. Use narrow interfaces only for genuine boundaries/test seams. No speculative plugin system.
 
 ## 4. Registry and catalog
 
-Registration input: stable local ID, base URL or card URL, optional group/pool membership and operator metadata. Resolve the card using the A2A SDK; verify protocol compatibility and supported interface; record the resolved endpoint, original card snapshot and fetch time. Validate subject-safe IDs or encode them without collisions. Agent names are display metadata, not authenticated identity.
+A2A registration input: stable local ID, base URL or card URL, optional group/pool membership and operator metadata. ACP and AHP use operator-configured native bindings; see the linked protocol guides. Resolve the card using the A2A SDK; verify protocol compatibility and supported interface; record the resolved endpoint, original card snapshot and fetch time. Validate subject-safe IDs or encode them without collisions. Agent names are display metadata, not authenticated identity.
 
 Use KV revision checks for updates. Registration is not a heartbeat. Keep an unavailable agent registered and catalogued unless explicitly removed. Show reachability as observed reachable/unreachable/unknown with a timestamp. Removing a registration prevents new delivery; existing queued work must be explicitly handled, not silently discarded.
 
 Publish the AI Catalog at `/.well-known/ai-catalog.json` with `application/ai-catalog+json`. Entries reference native A2A Agent Cards using the specification's artifact media type. Use SDK validation; do not invent catalog fields for local groups, health or queue status. For the local demo use URLs resolvable by the consumer; do not silently publish container-internal or unreachable addresses. Discovery filters are local application behavior, not a claim to implement an ARD registry API or federated discovery.
 
-Optional static provisioning (`registry.agents/groups/pools` in the YAML) runs once at startup through the same `Register` and `SetCollection` paths, after storage/auth/transport init and before listening; it is additive, restart-idempotent and never edits queued or accepted delivery snapshots (see `docs/DEPLOYMENT.md`).
+Static provisioning restores configured ACP sessions and validates persisted AHP bindings before workers start. Registry declarations use the existing registry and collection paths, never retarget admitted work. See [deployment](DEPLOYMENT.md#static-registry-declarative-provisioning) and the native protocol guides.
 
 ## 5. Messaging and storage
 
@@ -84,7 +105,7 @@ Use a configured namespace to isolate deployments on a shared NATS installation.
 
 File storage and bounded retention/size/age are explicit configuration. Work streams use reject-new behavior when full where supported; never silently evict pending work as a success. Surface expiry or exhaustion. A single node is not HA. Use replication factor one locally and configure replicated external JetStream only when the cluster supports it.
 
-Use JetStream Publish with server acknowledgment, not Core NATS publish, for durable operations. Broker delivery ACK and A2A task acceptance/completion are different events. Events are for visibility, not the authoritative work queue.
+Use JetStream Publish with server acknowledgment, not Core NATS publish, for durable operations. Broker delivery ACK and native execution acceptance/completion are different events. Events are for visibility, not the authoritative work queue.
 
 ### 5.1 Internal envelope (versioned storage format, not a public wire protocol)
 
@@ -286,7 +307,10 @@ agentiplex/
 │   ├── nats/                  # Embedded/external broker, streams, KV
 │   ├── catalog/               # SDK integration
 │   ├── adapters/
-│   │   └── a2a/               # Ingress, egress, cards
+│   │   ├── a2a/               # Native A2A
+│   │   ├── acp/               # Managed ACP sessions
+│   │   ├── ahp/               # External AHP chats
+│   │   └── execution/         # Narrow execution contract
 │   ├── observability/         # Logging/events; metrics later
 │   └── dashboard/             # Embedded static UI (P1)
 ├── deploy/
@@ -315,7 +339,7 @@ agentiplex/
 └── LICENSE
 ```
 
-The `core/` package exposes the small embeddable Go API and constructs built-in integrations. Its import path is `github.com/tbrandenburg/agentiplex/core` (previously `github.com/tbrandenburg/agentiplex`); existing Go consumers must update imports and package qualifiers. The module path and runtime protocols are unchanged. Keep shared implementation types in a leaf package if required to avoid import cycles; internal packages must not import `core` if `core` imports them. CLI calls the remote API, not embedded storage. Unit tests live beside code; integration/e2e tests use real broker/agents. No empty placeholders for future adapters. Add AHP (host control), ACP (runtime integration) and MCP (collaboration tools) under adapters only when needed.
+The `core/` package exposes the small embeddable Go API and constructs built-in integrations. Its import path is `github.com/tbrandenburg/agentiplex/core` (previously `github.com/tbrandenburg/agentiplex`); existing Go consumers must update imports and package qualifiers. The module path and runtime protocols are unchanged. Keep shared implementation types in a leaf package if required to avoid import cycles; internal packages must not import `core` if `core` imports them. CLI calls the remote API, not embedded storage. Unit tests live beside code; integration/e2e tests use real broker/agents. No empty placeholders for future adapters. The native execution adapters live under `internal/adapters/{a2a,acp,ahp,execution}`. MCP is an existing collaboration entry point, not an outbound worker adapter.
 
 Within `core/`, `bus.go` owns construction and shutdown; `agent.go`, `collections.go`, `delivery.go` and `events.go` own their domain types. `messaging.go` handles durable admission and publication, while `delivery_worker.go` handles consumer subscriptions, leases, delivery execution and task observation. Delivery records and metadata queries live together in `delivery.go`; event publication, replay and subscription live together in `events.go`. These are file-level responsibilities within a single package, not additional architectural layers.
 
@@ -344,7 +368,7 @@ Implementation sequence:
 
 ## 11. Validation and reference material
 
-Trace acceptance to [PRD](PRD.md). CI should run unit/integration tests and a provider-free end-to-end test with independent mock services, plus restart and ambiguous-failure injection. Add catalog validation and official A2A CLI interoperability tests; record tested protocol/SDK versions. Verify real agents separately on its documented supported runtime and report failures. The current design is not yet implemented or tested.
+Trace acceptance to [PRD](PRD.md). CI should run unit/integration tests and a provider-free end-to-end test with independent mock services, plus restart and ambiguous-failure injection. Add catalog validation and official A2A CLI interoperability tests; record tested protocol/SDK versions. Verify real agents separately on its documented supported runtime and report failures. The current baseline is exercised by the required [CI gates](CI.md); real inference is verified separately.
 
 - [A2A protocol](https://a2a-protocol.org/) and [official Go SDK](https://github.com/a2aproject/a2a-go)
 - [AI Catalog specification](https://github.com/Agent-Card/ai-catalog/blob/main/specification/ai-catalog.md) and [Go SDK](https://github.com/Agent-Card/ai-catalog-go)
@@ -393,7 +417,7 @@ A2A asynchronous admission and execution lifetime are separate. The delivery tim
 
 ### MVP stabilization (PR #9)
 
-One daemon per namespace remains a deployment contract. A bounded local worker pool (default four, maximum sixteen) shares the existing durable direct and pool consumers. Fetch only when a slot is available; renew ACK leases in flight. Local delivery ownership prevents duplicate concurrent redelivery; endpoint capacity is checked and attempting intent persisted atomically under the existing mutex after an out-of-lock card probe. Accepted records retain reservations across restart. Network operations run outside the admission mutex. Per-endpoint ordering is not guaranteed. No new broker resources or distributed leases. Operator-only abandonment requires the exact downstream task ID and explicit confirmation that remote execution has stopped; it marks accepted work uncertain, preserves evidence, and releases local reservation without cancellation or replay. Reject abandonment while a local operation owns the delivery. HA, indexing, performance targets, AHP/ACP and federation remain backlog until actual usage justifies them.
+One daemon per namespace remains a deployment contract. A bounded local worker pool (default four, maximum sixteen) shares the existing durable direct and pool consumers. Fetch only when a slot is available; renew ACK leases in flight. Local delivery ownership prevents duplicate concurrent redelivery; endpoint capacity is checked and attempting intent persisted atomically under the existing mutex after an out-of-lock card probe. Accepted records retain reservations across restart. Network operations run outside the admission mutex. Per-endpoint ordering is not guaranteed. No new broker resources or distributed leases. Operator-only abandonment requires the exact downstream task ID and explicit confirmation that remote execution has stopped; it marks accepted work uncertain, preserves evidence, and releases local reservation without cancellation or replay. Reject abandonment while a local operation owns the delivery. HA, indexing, performance targets and federation remain backlog until actual usage justifies them. Native ACP/AHP were implemented subsequently.
 
 ### Durable logical requests (until-done)
 
@@ -415,4 +439,4 @@ all work since admission is conservatively in scope. See [COLLABORATION](COLLABO
 The ACP v1 adapter owns one operator-configured stdio process, with multiple explicitly created or loaded sessions. It uses a pinned ACP Go SDK, and neither resolution nor observation creates a session. The adapter returns an in-memory execution reference promptly after local admission and reads the final prompt response asynchronously. ACP v1 does not acknowledge the start of a turn separately: an accepted delivery is not proof of remote receipt. After a process/daemon restart a loaded session does not prove that a previous prompt finished; an unknown reference settles uncertain, never replays automatically. Session provisioning and registration are deliberately explicit. Prompt output is bounded, client filesystem/terminal callbacks are disabled, and requested permissions are denied rather than auto-approved. This is not a security sandbox: runtime-native tools and its environment remain operator-controlled.
 
 The adapter is exercised through the existing core with a provider-free stdio fixture. The opt-in model-backed acceptance test starts one pinned OpenCode ACP subprocess in a synthetic workspace, registers three sessions in separate working directories and verifies independent conversation recall across a daemon/runtime restart. Run it with `AGENTIPLEX_LIVE_ACP=1 go test -count=1 -v -timeout 10m ./core -run '^TestOpenCodeACPLive
-` (OpenCode 2.4.1 on PATH, six free-model turns). The Native ACP live workflow runs the same test without installing the A2A gateway. Configured daemon startup is introduced separately from authenticated collaboration. See [native ACP configuration](ACP.md) for boundaries and recovery.
+` (OpenCode 2.4.1 on PATH, six free-model turns). The Native ACP live workflow runs the same test without installing the A2A gateway. Configured daemon startup and authenticated collaboration are now implemented. See [native ACP configuration](ACP.md) for boundaries and recovery.

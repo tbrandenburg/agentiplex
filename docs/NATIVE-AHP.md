@@ -64,6 +64,9 @@ not a production component or an inference/protocol gateway.
 
 This verifies transport behavior with synthetic credentials, not the native
 protected-resource authentication flow of an independently authenticated
-host. Generic input requests on a real host and mixed-protocol authenticated
-MCP collaboration remain separate acceptance gaps. Treat CI evidence as
-authoritative.
+host. Generic input requests on a real host remain a separate acceptance gap.
+The [mixed-team acceptance](../examples/mixed-team/README.md) verifies
+an existing ahpd/Pi chat with its native MCP extension and one distinct
+reviewer credential, including real inference and restart recovery.
+This does not prove per-chat identity isolation inside a shared host.
+Treat CI evidence as authoritative.
