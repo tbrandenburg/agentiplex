@@ -1,6 +1,6 @@
 # Reported experiments and design decisions
 
-These are reported manual experiments on the user's separate host, not CI or fresh verification of this example. The exact archived local prompts/logs are not included here. This package reconstructs the methodology from their reported results and introduces **untested v1.0.2** improvements. No claims of authenticated ownership or fully verified methodology.
+These are reported manual experiments on the operator's separate host, not CI results. The exact archived local prompts/logs are not included here. This package reconstructs the methodology from experiments 1–3; v1.0.2 has since passed one [reported end-to-end smoke test](https://github.com/tbrandenburg/agentiplex/pull/83#issuecomment-7319184590) of the unmodified launcher at commit `f903c4b`. No claims of authenticated ownership, fully verified methodology or proven-in-use status.
 
 | Experiment | Task/result | Contract | Duration / deliveries | Limitations |
 | --- | --- | --- | --- | --- |
@@ -8,9 +8,29 @@ These are reported manual experiments on the user's separate host, not CI or fre
 | 2 | [#269](https://github.com/tbrandenburg/playground/issues/269), farewell API/CLI, candidate 41708c3; 42 tests vs base 37 | v1.0.0, 6 revisions, 1 operator send + 4 direct handovers | 109 s to closure / 5 | Root outside engineering; guessed timestamps; baseline after implementation (contrary to that contract); missing history IDs; no rework needed |
 | 3 | [#271](https://github.com/tbrandenburg/playground/issues/271), numbered greeting API/CLI, candidate 11d3c38; 43 tests vs base 37 | v1.0.1, 11 revisions, 1 operator send + 7 transfers + 1 correction message, genuine rejection/rework | 200 s from instantiation to closure / 9 | Previous owner edited after transfer, duplicate correction notification, history form wrong; receiving invariant checks not demonstrated |
 
-All three reported correct local solutions, no remote publication and preserved existing checkouts. All three fell short of full methodological compliance. No shared notes were written; notes are optional in the revised method. The tested environment was Agentiplex 0.2.1, gateway 0.10.3, OpenCode 2.4.2 and Claude Sonnet 5.5 via saved GitHub Copilot authentication.
+The three initial experiments reported correct local solutions, no remote publication and preserved existing checkouts. All three fell short of full methodological compliance. No shared notes were written; notes are optional in the revised method. The tested environment was Agentiplex 0.2.1, gateway 0.10.3, OpenCode 2.4.2 and Claude Sonnet 5.5 via saved GitHub Copilot authentication.
 
 Experiment 3 first had an invalid operator-error attempt on [#270](https://github.com/tbrandenburg/playground/issues/270): a sed failure on the issue-number hash published an empty contract. The orchestrator rebuilt it from the unmodified local `team/contract.md`, supplied the objective and correct absolute root itself, and closed in about two minutes with a correct local candidate `cdceeb5`, 45 passing tests and all deliveries completed. This was an engineering success but an invalid contract experiment because the objective and root were not supplied in an operator-instantiated contract. It was preserved and excluded from valid-run counts. The new stop-on-missing-contract rule is a design decision, not a behavior demonstrated in that run. The clean #271 attempt used fresh storage and unchanged v1.0.1 prompts/template.
+
+## Experiment 4: v1.0.2 launcher smoke test
+
+Source: [operator's PR #83 smoke-test report](https://github.com/tbrandenburg/agentiplex/pull/83#issuecomment-7319184590). Tested the unmodified launcher at `f903c4b` on [playground #272](https://github.com/tbrandenburg/playground/issues/272), a small Python feature (`greet_reversed()` and `--greet-reversed`).
+
+| Observation | Reported result |
+| --- | --- |
+| Startup | Daemon and four sequential gateways ready, registered; contract published at revision 1 |
+| Native CLI | Printed state-watch, event-follow and objective-send commands worked as written |
+| Contract | Six revisions, closed in about 2 min 15 s; four handover rows appended in order |
+| Deliveries | Five settled: one operator send, four direct handovers |
+| Candidate | `40ca92c`, one local commit, clean worktree, 44 passing tests (`unittest discover`) |
+| Workspace and publication | Clone and worktree beneath explicit root; no remote branch |
+| Final contract size | 8.2 KB (below 16 KiB limit) |
+| State watch | All six revisions captured in this run |
+| Rejection/rework | Not exercised |
+
+The first invocation was wrapped in `timeout 600 bash up.sh … | tail`; gateways stopped when that shell call ended. A direct invocation remained running across calls. Root cause unknown; the README now recommends a direct invocation. Keep the run directory despite the generic shutdown helper's deletion suggestion.
+
+This is one successful launcher smoke test and reported engineering result, not a complete methodological audit. It uses one model and one small task; neither rejection/rework under v1.0.2 nor state-watch completeness across runs is established. The prior rework result applies to v1.0.1. Do not treat the smoke test as evidence of all contract rules, rejection of missing contracts, or cross-environment reproducibility.
 
 ## Observed progression
 
@@ -27,11 +47,11 @@ Experiment 3: 0 → 1 → 1 → 1 → 5 → 8 → 8 → 6 → 8 → 9 → 10. Re
 - One findings section, compact handover history (append at the bottom of the correct table), timestamps/receipts in middleware, not guessed by agents. Render header/workspace fields on separate lines.
 - Bound current evidence rather than accumulate stale results: the instantiated v1.0.1 contract was 6.9 KB and grew to 11.2 KB at revision 11 with one rework loop (experiment 2 final: 9.7 KB). The state limit is 16 KiB; the new guideline is about 300 characters per Evidence cell and replacement of superseded evidence with a concise reopening note. This follows Syspilot's state-not-event-log principle.
 - Generic baseline may be verified independently from the immutable base before or after implementation, not test-first unless the contract calls for it. Candidate changes reopen affected verification; report missing evidence.
-- Experiments 2 and 3 observed `events --follow --after 0` and fetched state immediately after update events. The observer could miss intervening revisions. The proposed state-watch capture observes values directly but completeness for this team remains not demonstrated; it is not a durable history. Receiving checks are agent discipline and may remain unobservable; do not count them as independently verified without evidence.
+- Experiments 2 and 3 observed `events --follow --after 0` and fetched state immediately after update events. The observer could miss intervening revisions. State-watch capture observes values directly and captured all six revisions of the v1.0.2 #272 smoke test. General completeness remains unestablished; it is not a durable history. Receiving checks are agent discipline and may remain unobservable; do not count them as independently verified without evidence.
 - Delivery IDs repeated across the independent experiment 2, 3 and #270 daemons for the same handover keys. Correlate revisions and receipts within the run's own storage/events only; never use the ID alone across runs. Reusing storage can reattach to prior work or conflict.
 
 ## Next validation
 
 Freeze v1.0.2 and the exact role prompts, and run in a separate environment across multiple real or representative issues: bug repair, feature, behavior-preserving refactor, docs/API consistency, genuine blocker. Vary repositories/languages and later models, not the contract after each run. Keep independent run storage and evidence. Do not force a rejection just to generate a rework loop. Separate valid runs from setup/operator errors while reporting both.
 
-For each run record: objective and approved template hash/version, versions/model, actual paths and commits, observed revision values, delivery IDs/results and timing, evidence for each owned criterion, violations/recovery, human intervention, final independent engineering checks and settled deliveries. Report passed/failed/not demonstrated/not applicable separately for engineering and methodology. Record no fabricated evidence or retrospectively repaired contract. Count failures as well as successes. This package is a manual example awaiting reproducibility testing, not an established contract.
+For each run record: objective and approved template hash/version, versions/model, actual paths and commits, observed revision values, delivery IDs/results and timing, evidence for each owned criterion, violations/recovery, human intervention, final independent engineering checks and settled deliveries. Report passed/failed/not demonstrated/not applicable separately for engineering and methodology. Record no fabricated evidence or retrospectively repaired contract. Count failures as well as successes. This package is a manually smoke-tested example awaiting repeated reproducibility testing, not an established contract.
