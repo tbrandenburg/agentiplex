@@ -20,6 +20,7 @@ func runDiscussionQuickstart(t *testing.T) {
 	blocks := discussionCommands(t)
 	l := newLiveRun(t, "discussion-team")
 	l.api = "http://127.0.0.1:8080"
+	defer l.reportFailure("discussion", "discussion")
 	// The workflow executes the README's build/install commands. Ensure
 	// native commands resolve to the binaries from this checkout, not an
 	// unrelated older system install. Do not modify PATH or install here.

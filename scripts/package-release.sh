@@ -9,6 +9,7 @@ version=${tag#v}
 if [[ "$version" != *-* ]]; then
   go run scripts/chart-version.go check "$version"
 fi
+ldflags="-X github.com/tbrandenburg/agentiplex/internal/buildversion.release=$tag"
 mkdir -p dist
 go generate ./internal/dashboard
 for platform in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64; do
@@ -16,8 +17,8 @@ for platform in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64; do
   name="agentiplex-$tag-$os-$arch"
   tmp=$(mktemp -d)
   trap 'rm -rf "$tmp"' EXIT
-  CGO_ENABLED=0 GOOS="$os" GOARCH="$arch" go build -mod=readonly -trimpath -o "$tmp/agentiplexd" ./cmd/agentiplexd
-  CGO_ENABLED=0 GOOS="$os" GOARCH="$arch" go build -mod=readonly -trimpath -o "$tmp/agentiplex" ./cmd/agentiplex
+  CGO_ENABLED=0 GOOS="$os" GOARCH="$arch" go build -mod=readonly -trimpath -ldflags "$ldflags" -o "$tmp/agentiplexd" ./cmd/agentiplexd
+  CGO_ENABLED=0 GOOS="$os" GOARCH="$arch" go build -mod=readonly -trimpath -ldflags "$ldflags" -o "$tmp/agentiplex" ./cmd/agentiplex
   cp LICENSE README.md deploy/config.example.yaml "$tmp/"
   mkdir -p "$tmp/third_party/amis"
   cp third_party/amis/LICENSE "$tmp/third_party/amis/"
