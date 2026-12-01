@@ -16,7 +16,7 @@ Trusted-local means unauthenticated loopback HTTP; for secure operation use an o
 Choose [repository-team](repository-team/README.md#quick-start) or [autonomous-team](autonomous-team/README.md#quick-start).
 Both show a short convenience-launcher path and readable native commands without the launcher. Submit with `send --wait`,
 read results with `notes list` (and the autonomous team's plan/findings via `state get`), and reattach with `messages wait ID`.
-The existing launchers remain optional and print a private run directory for `bash examples/down.sh <run-dir>`.
+The existing launchers remain optional and print a private run directory for `bash examples/down.sh <run-dir>`. Run the launchers with bash, not by sourcing them into a job-control shell. The stop helper verifies recorded PID/start time and session/group before signalling and reports survivors; it accepts only the current live run (legacy PID-only records are not supported). Keep the records or archive after stopping; use foreground terminals and Ctrl-C if you do not need a launcher.
 The repository-team launcher still requires explicit `ACCEPT_FULL_ACCESS=yes` and a disposable Git workspace.
 
 ## Setup

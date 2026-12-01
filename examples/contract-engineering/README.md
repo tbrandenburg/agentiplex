@@ -1,6 +1,6 @@
 # Actor-owned engineering contract team (manual example)
 
-Resolve a GitHub issue with four autonomous OpenCode agents sharing a living Markdown contract. The example is experimental, **manually smoke-tested once, not CI-tested**, and not a proven-in-use marketplace contract. The [reported end-to-end smoke test](https://github.com/tbrandenburg/agentiplex/pull/83#issuecomment-7319184590) exercised the v1.0.2 launcher at commit `f903c4b` against playground issue #272. The launcher now spells out the same four native gateway and registration commands for readability; this small refactor still needs a smoke test. The contract and roles are unchanged. No changes to the daemon or core, no workflow scheduler. The launcher starts tools only; agents decide how to fulfil the contract and provision their own worktree. See [ESSENTIALS.md](ESSENTIALS.md) for transferable methodology and [EXPERIMENTS.md](EXPERIMENTS.md) for the reported evidence and failures behind this example.
+Resolve a GitHub issue with four autonomous OpenCode agents sharing a living Markdown contract. The example is experimental, **manually smoke-tested once, not CI-tested**, and not a proven-in-use marketplace contract. The [reported end-to-end smoke test](https://github.com/tbrandenburg/agentiplex/pull/83#issuecomment-7319184590) exercised the v1.0.2 launcher at commit `f903c4b` against playground issue #272. The launcher now spells out the four native gateway and registration commands and uses workspace-local OpenCode configuration (#84); this revised launcher and tool exposure need a new end-to-end smoke test. The contract and professional roles are unchanged; common tool-access guidance covers direct MCP or codemode. No changes to the daemon or core, no workflow scheduler. The launcher starts tools only; agents decide how to fulfil the contract and provision their own worktree. See [ESSENTIALS.md](ESSENTIALS.md) for transferable methodology and [EXPERIMENTS.md](EXPERIMENTS.md) for the reported evidence and failures behind this example.
 
 ## Prerequisites
 
@@ -29,9 +29,9 @@ ACCEPT_INHERITED_ACCESS=yes bash /path/to/agentiplex/examples/contract-engineeri
   "Resolve issue #123 in the GitHub repository owner/project."
 ```
 
-Run `up.sh` directly in a terminal, not under `timeout` or through a pipe. In the first smoke-test attempt, a `timeout 600 bash up.sh … | tail` wrapper was followed by gateway shutdown when the shell call ended; direct invocation kept the team running across separate calls. The exact cause was not established.
+Run with `bash up.sh` in a terminal, not by sourcing it into an interactive job-control shell. A first smoke-test attempt wrapped in `timeout 600 bash up.sh … | tail` was followed by gateway shutdown; the later [lifecycle investigation](https://github.com/tbrandenburg/agentiplex/pull/83#issuecomment-7321668282) could not reproduce it. The cause remains unknown; direct invocation is the recommended simple path.
 
-Replace the example with an issue you are authorized to work on. The script creates `./engineering/` beneath your current directory, including empty repository/worktree directories and a new private run directory under `state/`. It substitutes the objective and absolute root literally in a copy of the template, rejects invalid/empty input, starts the daemon on port 8080, starts and registers the four gateways **one at a time after readiness** on 8001–8004, and publishes the instantiated Markdown via create-only revision 0. It prints the actual native CLI commands and run directory. Review the instantiated contract before submitting. If startup fails, the script stops its own started process groups and preserves diagnostics. No objective is submitted by the launcher.
+Replace the example with an issue you are authorized to work on. The script creates `./engineering/` beneath your current directory, including empty repository/worktree directories and a new private run directory under `state/`. It copies the example's `opencode.json` into the root only if neither `opencode.json` nor `opencode.jsonc` exists, substitutes the objective and absolute root literally in a copy of the template, rejects invalid/empty input, starts the daemon on port 8080, starts and registers the four gateways **one at a time after their Agent Cards are available** on 8001–8004, and publishes the instantiated Markdown via create-only revision 0. It prints the actual native CLI commands and run directory. Review the instantiated contract before submitting. If startup fails, the script attempts to stop its verified started process groups and preserves diagnostics. No objective is submitted by the launcher.
 
 In separate terminals, run the printed state-watch and event capture commands **before** sending. Then submit the printed native CLI command once (for example):
 
@@ -55,7 +55,7 @@ Example layout (generated paths depend on the objective):
     *.md            # composed native role prompts
     *.log
     jetstream/
-    pids
+    pids            # live process identities; renamed stopped-pids on shutdown
 ```
 
 The living instance is `engineering/contract` in Agentiplex shared state. The local Markdown template remains unchanged. The gateway startup directory is fixed; agents explicitly use the contract's absolute worktree for their operations.
@@ -70,13 +70,24 @@ Start the daemon in its own terminal:
 agentiplexd --mcp --storage /absolute/run/jetstream
 ```
 
-Wait until `curl -fs http://127.0.0.1:8080/readyz` succeeds. In each gateway terminal, first set the empirically working OpenCode 2.4.2 inline config (merge with any existing inline settings rather than overwrite them):
+Wait until `curl -fs http://127.0.0.1:8080/readyz` succeeds. Put the following native configuration in `/absolute/engineering/opencode.json` (or use [the supplied file](opencode.json)). Do not overwrite an existing JSON/JSONC configuration; merge the required settings yourself.
 
-```bash
-export OPENCODE_CONFIG_CONTENT='{"model":"github-copilot/claude-sonnet-5.5","mcp":{"agentiplex":{"type":"remote","url":"http://127.0.0.1:8080/mcp","timeout":2700000}}}'
+```json
+{
+  "model": "github-copilot/claude-sonnet-5.5",
+  "mcp": {
+    "agentiplex": {
+      "type": "remote",
+      "url": "http://127.0.0.1:8080/mcp",
+      "timeout": 2700000
+    }
+  }
+}
 ```
 
-Start these four commands in separate terminals, **one at a time**. Wait for each agent card at `http://127.0.0.1:PORT/.well-known/agent-card.json` before starting the next:
+No inline export is needed. The [SA3 investigation](https://github.com/tbrandenburg/agentiplex/pull/83#issuecomment-7321669188) verified this configuration with direct OpenCode and a single inherited-role gateway. Existing `OPENCODE_CONFIG_CONTENT` is preserved by the launcher and has higher precedence; inspect its effective model/MCP settings locally and resolve any conflict before submitting. The gateway still injects the standalone role internally. In OpenCode 2.4.2 the flat MCP form can expose Agentiplex via codemode `execute` (`tools.agentiplex.get_state`, etc.) rather than direct tool names. Verify the configured model and available tools, including real `get_state`/`put_state`/`send_message` use in the contract run; do not infer availability from registration. The earlier V2 schema failure was not reproduced.
+
+Start these four commands in separate terminals, **one at a time**. Wait for each agent card at `http://127.0.0.1:PORT/.well-known/agent-card.json` before starting the next. Sequential startup mitigates load but does not guarantee success (see [gateway #119](https://github.com/tbrandenburg/opencode-a2a-lite/issues/119)):
 
 ```bash
 opencode-a2a-lite --name orchestrator --port 8001 --access inherit \
@@ -101,6 +112,8 @@ agentiplex --server http://127.0.0.1:8080 register tester http://127.0.0.1:8003
 agentiplex --server http://127.0.0.1:8080 register reviewer http://127.0.0.1:8004
 ```
 
+The daemon `/readyz` confirms broker readiness, and an Agent Card/registration confirms card reachability (with a standalone role, initial role selection has completed). Neither guarantees provider/model execution or MCP tool availability. First work can initialize those lazily and take longer. If the bridge subsequently fails, the gateway can remain reachable on older versions (see [gateway #120](https://github.com/tbrandenburg/opencode-a2a-lite/issues/120)). Inspect actual delivery results; do not replay uncertain work.
+
 Publish the approved instance:
 
 ```bash
@@ -124,7 +137,7 @@ These inspection commands assume the default loopback server; add `--server http
 
 Completion requires the final contract closed with evidence for all obligations and all relevant deliveries settled; independently verify candidate and contract rather than trust the status. A blocked or stalled run is a result, not a reason to synthesize evidence. A contract write and message admission are separate durable operations; if interrupted, inspect the current owner, revision and receipts. Only reattach/retry the identical intended submission using the same stable idempotency key and payload when safe. Do not replay uncertain work with a new key. Delivery IDs can repeat across independent daemons when idempotency keys and targets repeat; correlate revisions and receipts only within a single run's storage/events. Fresh storage is required for every independent run: reusing storage risks reattachment to old work (or a conflict for a changed payload). See [actor-owned recovery limitations](../discussion-team/README.md#actor-owned-contract-direct-handovers).
 
-After all work settles, save the final state, delivery details and independent verification. Stop once with the launcher-printed `bash /path/to/agentiplex/examples/down.sh /absolute/run` while the recorded process groups are still the live team. The helper stops recorded process groups; do not reuse old PID files. If using separate foreground terminals, stop those processes yourself. Keep the run directory and worktree for reproducibility; ignore the generic `down.sh` helper's suggestion to delete the run directory. Archive records before any eventual cleanup and never delete active state. For another objective, use the same parent and a fresh run directory (the launcher creates one automatically); reuse suitable clones, not old contract state. Run one team at a time on these ports.
+After all work settles, save the final state, delivery details and independent verification. Stop once with the launcher-printed `bash /path/to/agentiplex/examples/down.sh /absolute/run` while the recorded process groups are still the live team. The helper checks the recorded leader's PID, start time, session and process group, sends TERM only to matching groups, and reports remaining groups after a bounded wait. On success it archives the active PID file as `stopped-pids`. Use only the current live run; do not use old or copied PID records (the earlier PID-only format is rejected). If using separate foreground terminals, stop them with Ctrl-C or your normal service manager. Keep the run directory and worktree for reproducibility. Archive records before any eventual cleanup and never delete active state. For another objective, use the same parent and a fresh run directory (the launcher creates one automatically); reuse suitable clones, not old contract state. Run one team at a time on these ports.
 
 ## Reproducibility
 

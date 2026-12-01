@@ -250,6 +250,8 @@ One daemon per namespace only. Configure delivery.workers (default 4; range 1–
 
 ## Restart and supervision
 
+The foreground daemon treats SIGINT, SIGTERM and SIGHUP as requests for graceful shutdown (SIGHUP does not reload configuration). It logs the received signal, then uses the existing HTTP and broker shutdown path. A supervisor remains responsible for restarting it if desired.
+
 The daemon keeps its durable record in JetStream, so a crashed or killed daemon only needs to be started again. Every packaging mode does this:
 
 - Compose: `agentiplex` and `nats` use `restart: unless-stopped`; the daemon healthcheck runs `agentiplex status` (GET `/readyz`) against the TLS endpoint. `scripts/compose-check.sh` SIGKILLs the daemon process from the host PID namespace and verifies it restarts healthy with state intact (`docker kill` does not exercise the restart policy).
