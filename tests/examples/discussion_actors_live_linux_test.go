@@ -106,7 +106,16 @@ func runDiscussionActors(l *liveTeam,dir string,authenticated bool) {
 	for current.Status!="done"{
 		select{
 		case e:=<-watchErr:t.Fatal(e)
-		case <-ctx.Done():t.Fatal("actor-owned contract stalled; ordinary wait observes only first turn")
+		case <-ctx.Done():
+			// Compare the last observed revision with the durable record. A
+			// missed watch update must not be mistaken for an actor stall.
+			var actual core.StateEntry
+			if err := l.get(l.api+"/api/v1/state/discussion-actors/contract", &actual); err != nil {
+				t.Logf("Cannot inspect stalled durable contract: %v", err)
+			} else if actual.Value != nil {
+				t.Logf("Stalled durable contract (revision %d, last observed %d):\n%s", actual.Revision, revision, *actual.Value)
+			}
+			t.Fatal("actor-owned contract stalled; ordinary wait observes only first turn")
 		case entry:=<-updates:
 			if entry.Value==nil{t.Fatal("contract deleted")}
 			if entry.Revision==revision{continue}
