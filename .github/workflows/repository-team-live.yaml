@@ -52,9 +52,13 @@ jobs:
           diagnostics="$RUNNER_TEMP/repository-team-diagnostics"
           mkdir -m 700 "$diagnostics"
           trap 'rm -rf "$home"' EXIT
+          # Integration includes candidate review, integration and a second verification round.
+          # Allow the live agents additional observation time, within the existing job budget.
+          seconds=1200
+          if [[ "$OBJECTIVE" == integration ]]; then seconds=1800; fi
           env -i PATH="$PATH" HOME="$home" LANG=C.UTF-8 USER="$(id -un)" \
             GOMODCACHE="$(go env GOMODCACHE)" GOCACHE="$(go env GOCACHE)" \
-            go test -count=1 -v -timeout 45m ./tests/examples -run '^TestLiveTeam$' -args -live "$OBJECTIVE" -model opencode/big-pickle -diagnostics-dir "$diagnostics"
+            go test -count=1 -v -timeout 45m ./tests/examples -run '^TestLiveTeam$' -args -live "$OBJECTIVE" -seconds "$seconds" -model opencode/big-pickle -diagnostics-dir "$diagnostics"
       - name: Retain synthetic failure diagnostics
         if: failure()
         uses: actions/upload-artifact@v4
