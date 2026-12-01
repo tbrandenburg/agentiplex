@@ -92,6 +92,6 @@ agentiplex --server "$server" state put engineering contract --file "$RUN/contra
 trap - EXIT INT TERM
 printf '\nTeam ready. Review the instance: %q\n' "$RUN/contract.md"
 printf 'Capture revisions in another terminal before submitting:\n  agentiplex --server %q state watch engineering | tee %q\n' "$server" "$RUN/state-watch.jsonl"
-printf 'Capture events separately:\n  agentiplex --server %q events | tee %q\n' "$server" "$RUN/events.jsonl"
+printf 'Capture events separately:\n  agentiplex --server %q events --follow --after 0 | tee %q\n' "$server" "$RUN/events.jsonl"
 printf 'Submit once (initial delivery only):\n  agentiplex --server %q send orchestrator %q --idempotency-key engineering-objective --wait\n' "$server" "$objective"
 printf 'After all work settles, stop once while these processes are still running:\n  bash %q %q\n' "$EX/../down.sh" "$RUN"

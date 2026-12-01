@@ -5,12 +5,12 @@ These are reported manual experiments on the user's separate host, not CI or fre
 | Experiment | Task/result | Contract | Duration / deliveries | Limitations |
 | --- | --- | --- | --- | --- |
 | 1 | [playground #268](https://github.com/tbrandenburg/playground/issues/268), one-file documentation change, candidate 530ff06 | Central coordinator; one final progress summary | 91 s / 5 incl. coordinator | No living checklist; independent pre-implementation baseline absent; review finished before tester |
-| 2 | [#269](https://github.com/tbrandenburg/playground/issues/269), farewell API/CLI, candidate 41708c3; 42 tests vs base 37 | v1.0.0, 6 revisions, 5 direct deliveries | 109 s to closure / 5 | Root outside engineering; guessed timestamps; baseline after implementation (contrary to that contract); missing history IDs; no rework needed |
-| 3 | [#271](https://github.com/tbrandenburg/playground/issues/271), numbered greeting API/CLI, candidate 11d3c38; 43 tests vs base 37 | v1.0.1, 11 revisions, 9 deliveries, genuine rejection/rework | 200 s from instantiation to closure / 9 | Previous owner edited after transfer, duplicate correction notification, history form wrong; receiving invariant checks not demonstrated |
+| 2 | [#269](https://github.com/tbrandenburg/playground/issues/269), farewell API/CLI, candidate 41708c3; 42 tests vs base 37 | v1.0.0, 6 revisions, 1 operator send + 4 direct handovers | 109 s to closure / 5 | Root outside engineering; guessed timestamps; baseline after implementation (contrary to that contract); missing history IDs; no rework needed |
+| 3 | [#271](https://github.com/tbrandenburg/playground/issues/271), numbered greeting API/CLI, candidate 11d3c38; 43 tests vs base 37 | v1.0.1, 11 revisions, 1 operator send + 7 transfers + 1 correction message, genuine rejection/rework | 200 s from instantiation to closure / 9 | Previous owner edited after transfer, duplicate correction notification, history form wrong; receiving invariant checks not demonstrated |
 
 All three reported correct local solutions, no remote publication and preserved existing checkouts. All three fell short of full methodological compliance. No shared notes were written; notes are optional in the revised method. The tested environment was Agentiplex 0.2.1, gateway 0.10.3, OpenCode 2.4.2 and Claude Sonnet 5.5 via saved GitHub Copilot authentication.
 
-Experiment 3 first had an invalid operator-error attempt on [#270](https://github.com/tbrandenburg/playground/issues/270): a sed failure on the issue-number hash published an empty contract, and the orchestrator invented one. It was preserved and excluded from valid-run counts. The clean #271 attempt used fresh storage and unchanged v1.0.1 prompts/template.
+Experiment 3 first had an invalid operator-error attempt on [#270](https://github.com/tbrandenburg/playground/issues/270): a sed failure on the issue-number hash published an empty contract. The orchestrator rebuilt it from the unmodified local `team/contract.md`, supplied the objective and correct absolute root itself, and closed in about two minutes with a correct local candidate `cdceeb5`, 45 passing tests and all deliveries completed. This was an engineering success but an invalid contract experiment because the objective and root were not supplied in an operator-instantiated contract. It was preserved and excluded from valid-run counts. The new stop-on-missing-contract rule is a design decision, not a behavior demonstrated in that run. The clean #271 attempt used fresh storage and unchanged v1.0.1 prompts/template.
 
 ## Observed progression
 
@@ -21,12 +21,14 @@ Experiment 3: 0 → 1 → 1 → 1 → 5 → 8 → 8 → 6 → 8 → 9 → 10. Re
 ## What this package changes
 
 - Keep the actor-owned Markdown, direct handovers and independent owners that worked in experiments 2–3. No new middleware mode or JSON contract.
-- Absolute root instantiated explicitly, literal safe substitution and nonempty preflight; reject missing/invalid contract rather than invent one.
+- Absolute root instantiated explicitly, literal safe substitution and nonempty preflight; reject missing/invalid contract rather than reconstruct an unapproved instance.
 - Use actual OpenCode 2.4.2 string-model/direct MCP config observed working; start gateways sequentially and wait for cards.
 - Preserve existing criteria and edit only relevant lines; CAS transfer ends previous responsibility, with exactly one revision-correlated notification. A stale message is ignored. This is adapted from the existing discussion example, not a mechanically enforced ownership claim.
-- One findings section, compact handover history, timestamps/receipts in middleware, not guessed by agents.
+- One findings section, compact handover history (append at the bottom of the correct table), timestamps/receipts in middleware, not guessed by agents. Render header/workspace fields on separate lines.
+- Bound current evidence rather than accumulate stale results: the instantiated v1.0.1 contract was 6.9 KB and grew to 11.2 KB at revision 11 with one rework loop (experiment 2 final: 9.7 KB). The state limit is 16 KiB; the new guideline is about 300 characters per Evidence cell and replacement of superseded evidence with a concise reopening note. This follows Syspilot's state-not-event-log principle.
 - Generic baseline may be verified independently from the immutable base before or after implementation, not test-first unless the contract calls for it. Candidate changes reopen affected verification; report missing evidence.
-- Observe state-watch values directly instead of fetching the latest value in response to event metadata; still not a durable history. Receiving checks are agent discipline and may remain unobservable; do not count them as independently verified without evidence.
+- Experiments 2 and 3 observed `events --follow --after 0` and fetched state immediately after update events. The observer could miss intervening revisions. The proposed state-watch capture observes values directly but completeness for this team remains not demonstrated; it is not a durable history. Receiving checks are agent discipline and may remain unobservable; do not count them as independently verified without evidence.
+- Delivery IDs repeated across the independent experiment 2, 3 and #270 daemons for the same handover keys. Correlate revisions and receipts within the run's own storage/events only; never use the ID alone across runs. Reusing storage can reattach to prior work or conflict.
 
 ## Next validation
 

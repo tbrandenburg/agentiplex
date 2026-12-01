@@ -83,15 +83,15 @@ Observe and submit with the commands above.
 
 ```bash
 agentiplex state watch engineering
-agentiplex events
+agentiplex events --follow --after 0
 agentiplex state get engineering contract
 agentiplex messages list
 agentiplex notes list engineering
 ```
 
-These inspection commands assume the default loopback server; add `--server http://127.0.0.1:8080` if needed. State watch emits values and revisions, including a snapshot; events provide timings/delivery IDs but not historical state values. Capture both as JSONL in separate terminals. A reconnect gives a fresh snapshot, not durable historical replay; mark gaps as unobserved. Notes are optional. Dashboard: http://127.0.0.1:8080/ui/.
+These inspection commands assume the default loopback server; add `--server http://127.0.0.1:8080` if needed. State watch emits values and revisions, including a snapshot; events provide timings/delivery IDs but not historical state values. Capture both as JSONL in separate terminals. Wait for the state-watch snapshot and ready marker before submitting. Experiments 2 and 3 captured revisions with `events --follow --after 0` plus immediate `state get`, which can miss intermediate writes. The new state-watch capture is recommended but completeness has not yet been demonstrated for this team. A reconnect gives a fresh snapshot, not durable historical replay; mark gaps as unobserved. Notes are optional. Dashboard: http://127.0.0.1:8080/ui/.
 
-Completion requires the final contract closed with evidence for all obligations and all relevant deliveries settled; independently verify candidate and contract rather than trust the status. A blocked or stalled run is a result, not a reason to synthesize evidence. A contract write and message admission are separate durable operations; if interrupted, inspect the current owner, revision and receipts. Only reattach/retry the identical intended submission using the same stable idempotency key and payload when safe. Do not replay uncertain work with a new key. See [actor-owned recovery limitations](../discussion-team/README.md#actor-owned-contract-direct-handovers).
+Completion requires the final contract closed with evidence for all obligations and all relevant deliveries settled; independently verify candidate and contract rather than trust the status. A blocked or stalled run is a result, not a reason to synthesize evidence. A contract write and message admission are separate durable operations; if interrupted, inspect the current owner, revision and receipts. Only reattach/retry the identical intended submission using the same stable idempotency key and payload when safe. Do not replay uncertain work with a new key. Delivery IDs can repeat across independent daemons when idempotency keys and targets repeat; correlate revisions and receipts only within a single run's storage/events. Fresh storage is required for every independent run: reusing storage risks reattachment to old work (or a conflict for a changed payload). See [actor-owned recovery limitations](../discussion-team/README.md#actor-owned-contract-direct-handovers).
 
 After all work settles, save the final state, delivery details and independent verification. Stop once with the launcher-printed `bash /path/to/agentiplex/examples/down.sh /absolute/run` while the recorded process groups are still the live team. The helper stops recorded process groups; do not reuse old PID files. If using separate foreground terminals, stop those processes yourself. Keep the run directory and worktree; never delete active state. For another objective, use the same parent and a fresh run directory (the launcher creates one automatically); reuse suitable clones, not old contract state. Run one team at a time on these ports.
 
