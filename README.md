@@ -88,7 +88,7 @@ into `/usr/local/bin` (once; no PATH changes per terminal):
 
 ```sh
 make build && sudo make install
-npm install --global @opencode/cli@2.4.1 @tbrandenburg/opencode-a2a-lite@0.9.3
+npm install --global @opencode/cli@2.4.1 @tbrandenburg/opencode-a2a-lite@0.10.4
 ```
 
 Use the prepared [example directory](examples/discussion-team/) directly. In each terminal, from the checkout root:

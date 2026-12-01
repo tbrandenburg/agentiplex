@@ -6,19 +6,19 @@ Resolve a GitHub issue with four autonomous OpenCode agents sharing a living Mar
 
 Use a trusted, disposable Linux host and workspace. Inherit mode exposes your native OpenCode environment, saved provider logins, configuration and permissions to the agents. Loopback HTTP is unauthenticated; a worktree and role prompts are **not a sandbox**. Approve access to the target code/model provider; never run untrusted issue code or expose these ports remotely. All agents need their native permissions for the work they actually do. Rules attached only to another named OpenCode agent are not inherited by standalone roles.
 
-Reported working versions (experiments 2 and 3):
+Runtime pins for the next validation run (historical experiments 2–4 used gateway v0.10.3; see [EXPERIMENTS.md](EXPERIMENTS.md)):
 
 | Tool | Version/source |
 | --- | --- |
 | Agentiplex / agentiplexd | [v0.2.1](https://github.com/tbrandenburg/agentiplex/releases/tag/v0.2.1), installed globally |
-| opencode-a2a-lite | [v0.10.3](https://github.com/tbrandenburg/opencode-a2a-lite/releases/tag/v0.10.3) |
+| opencode-a2a-lite | [v0.10.4](https://github.com/tbrandenburg/opencode-a2a-lite/tree/v0.10.4) |
 | OpenCode | 2.4.2 |
 | Model | github-copilot/claude-sonnet-5.5 |
 | Bun | 1.4.4 (recommended by gateway upstream) |
 | Node | 22+ |
 | Other | Bash, Git, GitHub CLI, curl, iproute2 (ss), util-linux (setsid) |
 
-If needed, install the two npm packages with `npm install --global @opencode/cli@2.4.2 @tbrandenburg/opencode-a2a-lite@0.10.3`. Install Agentiplex from its release binaries or the repository's normal build/install instructions. Verify `gh auth status`, `opencode --version`, `opencode-a2a-lite --version`, and `opencode models github-copilot`. Confirm the configured model works with an ordinary `opencode run --model github-copilot/claude-sonnet-5.5 "Respond with OK."` (real inference). Use enough free disk for embedded JetStream (at least ~560 MB plus logs, clones and build output).
+If needed, install the two npm packages with `npm install --global @opencode/cli@2.4.2 @tbrandenburg/opencode-a2a-lite@0.10.4`. Install Agentiplex from its release binaries or the repository's normal build/install instructions. Verify `gh auth status`, `opencode --version`, `opencode-a2a-lite --version`, and `opencode models github-copilot`. Confirm the configured model works with an ordinary `opencode run --model github-copilot/claude-sonnet-5.5 "Respond with OK."` (real inference). Use enough free disk for embedded JetStream (at least ~560 MB plus logs, clones and build output).
 
 ## Quick start
 
@@ -87,7 +87,7 @@ Wait until `curl -fs http://127.0.0.1:8080/readyz` succeeds. Put the following n
 
 No inline export is needed. The [SA3 investigation](https://github.com/tbrandenburg/agentiplex/pull/83#issuecomment-7321669188) verified this configuration with direct OpenCode and a single inherited-role gateway. Existing `OPENCODE_CONFIG_CONTENT` is preserved by the launcher and has higher precedence; inspect its effective model/MCP settings locally and resolve any conflict before submitting. The gateway still injects the standalone role internally. In OpenCode 2.4.2 the flat MCP form can expose Agentiplex via codemode `execute` (`tools.agentiplex.get_state`, etc.) rather than direct tool names. Verify the configured model and available tools, including real `get_state`/`put_state`/`send_message` use in the contract run; do not infer availability from registration. The earlier V2 schema failure was not reproduced.
 
-Start these four commands in separate terminals, **one at a time**. Wait for each agent card at `http://127.0.0.1:PORT/.well-known/agent-card.json` before starting the next. Sequential startup mitigates load but does not guarantee success (see [gateway #119](https://github.com/tbrandenburg/opencode-a2a-lite/issues/119)):
+Start these four commands in separate terminals, **one at a time**. Wait for each agent card at `http://127.0.0.1:PORT/.well-known/agent-card.json` before starting the next. Gateway v0.10.4 addresses omitted inherited roles and permanent ACP bridge failure ([#119](https://github.com/tbrandenburg/opencode-a2a-lite/issues/119), [#120](https://github.com/tbrandenburg/opencode-a2a-lite/issues/120)); sequential startup is retained for this example until the revised runtime has been smoke-tested:
 
 ```bash
 opencode-a2a-lite --name orchestrator --port 8001 --access inherit \
@@ -103,7 +103,7 @@ opencode-a2a-lite --name reviewer --port 8004 --access inherit \
   --workspace /absolute/engineering --system-prompt-file /absolute/run/reviewer.md
 ```
 
-Native configuration and saved login are inherited; no global configuration file is modified. See [inherited standalone roles](https://github.com/tbrandenburg/opencode-a2a-lite/blob/v0.10.3/docs/native-roles.md#inherited-standalone-roles-issue-117). Register the four gateways from another terminal:
+Native configuration and saved login are inherited; no global configuration file is modified. See [inherited standalone roles](https://github.com/tbrandenburg/opencode-a2a-lite/blob/v0.10.4/docs/native-roles.md#inherited-standalone-roles-issue-117). Register the four gateways from another terminal:
 
 ```bash
 agentiplex --server http://127.0.0.1:8080 register orchestrator http://127.0.0.1:8001
