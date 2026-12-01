@@ -1,6 +1,6 @@
 # Actor-owned engineering contract team (manual example)
 
-Resolve a GitHub issue with four autonomous OpenCode agents sharing a living Markdown contract. The example is experimental, **manually smoke-tested once, not CI-tested**, and not a proven-in-use marketplace contract. The [reported end-to-end smoke test](https://github.com/tbrandenburg/agentiplex/pull/83#issuecomment-7319184590) exercised the unmodified v1.0.2 launcher at commit `f903c4b` against playground issue #272. No changes to the daemon or core, no workflow scheduler. The launcher starts tools only; agents decide how to fulfil the contract and provision their own worktree. See [ESSENTIALS.md](ESSENTIALS.md) for transferable methodology and [EXPERIMENTS.md](EXPERIMENTS.md) for the reported evidence and failures behind this example.
+Resolve a GitHub issue with four autonomous OpenCode agents sharing a living Markdown contract. The example is experimental, **manually smoke-tested once, not CI-tested**, and not a proven-in-use marketplace contract. The [reported end-to-end smoke test](https://github.com/tbrandenburg/agentiplex/pull/83#issuecomment-7319184590) exercised the v1.0.2 launcher at commit `f903c4b` against playground issue #272. The launcher now spells out the same four native gateway and registration commands for readability; this small refactor still needs a smoke test. The contract and roles are unchanged. No changes to the daemon or core, no workflow scheduler. The launcher starts tools only; agents decide how to fulfil the contract and provision their own worktree. See [ESSENTIALS.md](ESSENTIALS.md) for transferable methodology and [EXPERIMENTS.md](EXPERIMENTS.md) for the reported evidence and failures behind this example.
 
 ## Prerequisites
 
@@ -64,15 +64,44 @@ The living instance is `engineering/contract` in Agentiplex shared state. The lo
 
 The convenience launcher is optional. From the chosen parent directory, create `./engineering/{repositories,worktrees,state}`, resolve the absolute root with `cd ./engineering && pwd -P`, and choose a fresh private run directory. Copy `contract.md` there and replace exactly the two placeholders with the sentence objective and absolute root. Review nonempty content and the 16 KiB state-value limit. Compose each role by concatenating `roles/common.md` and the matching role Markdown into a private file.
 
-Start `agentiplexd --mcp --storage /absolute/run/jetstream`. Wait for `curl -fs http://127.0.0.1:8080/readyz`. In each gateway terminal, use the empirically working OpenCode 2.4.2 inline config (merge with any existing inline settings rather than overwrite them):
+Start the daemon in its own terminal:
+
+```bash
+agentiplexd --mcp --storage /absolute/run/jetstream
+```
+
+Wait until `curl -fs http://127.0.0.1:8080/readyz` succeeds. In each gateway terminal, first set the empirically working OpenCode 2.4.2 inline config (merge with any existing inline settings rather than overwrite them):
 
 ```bash
 export OPENCODE_CONFIG_CONTENT='{"model":"github-copilot/claude-sonnet-5.5","mcp":{"agentiplex":{"type":"remote","url":"http://127.0.0.1:8080/mcp","timeout":2700000}}}'
-opencode-a2a-lite --access inherit --name orchestrator --port 8001 \
-  --workspace /absolute/engineering --system-prompt-file /absolute/run/orchestrator.md
 ```
 
-Repeat for developer/8002, tester/8003, reviewer/8004, waiting for each agent card at `http://127.0.0.1:PORT/.well-known/agent-card.json` before starting the next. Native configuration and saved login are inherited; no global configuration file is modified. See [inherited standalone roles](https://github.com/tbrandenburg/opencode-a2a-lite/blob/v0.10.3/docs/native-roles.md#inherited-standalone-roles-issue-117). Register each with `agentiplex --server http://127.0.0.1:8080 register NAME http://127.0.0.1:PORT`. Publish the approved instance:
+Start these four commands in separate terminals, **one at a time**. Wait for each agent card at `http://127.0.0.1:PORT/.well-known/agent-card.json` before starting the next:
+
+```bash
+opencode-a2a-lite --name orchestrator --port 8001 --access inherit \
+  --workspace /absolute/engineering --system-prompt-file /absolute/run/orchestrator.md
+
+opencode-a2a-lite --name developer --port 8002 --access inherit \
+  --workspace /absolute/engineering --system-prompt-file /absolute/run/developer.md
+
+opencode-a2a-lite --name tester --port 8003 --access inherit \
+  --workspace /absolute/engineering --system-prompt-file /absolute/run/tester.md
+
+opencode-a2a-lite --name reviewer --port 8004 --access inherit \
+  --workspace /absolute/engineering --system-prompt-file /absolute/run/reviewer.md
+```
+
+Native configuration and saved login are inherited; no global configuration file is modified. See [inherited standalone roles](https://github.com/tbrandenburg/opencode-a2a-lite/blob/v0.10.3/docs/native-roles.md#inherited-standalone-roles-issue-117). Register the four gateways from another terminal:
+
+```bash
+agentiplex --server http://127.0.0.1:8080 register orchestrator http://127.0.0.1:8001
+agentiplex --server http://127.0.0.1:8080 register developer http://127.0.0.1:8002
+agentiplex --server http://127.0.0.1:8080 register tester http://127.0.0.1:8003
+agentiplex --server http://127.0.0.1:8080 register reviewer http://127.0.0.1:8004
+```
+
+Publish the approved instance:
 
 ```bash
 agentiplex --server http://127.0.0.1:8080 state put engineering contract \

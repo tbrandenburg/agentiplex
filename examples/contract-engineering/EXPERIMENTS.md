@@ -30,7 +30,7 @@ Source: [operator's PR #83 smoke-test report](https://github.com/tbrandenburg/ag
 
 The first invocation was wrapped in `timeout 600 bash up.sh … | tail`; gateways stopped when that shell call ended. A direct invocation remained running across calls. Root cause unknown; the README now recommends a direct invocation. Keep the run directory despite the generic shutdown helper's deletion suggestion.
 
-This is one successful launcher smoke test and reported engineering result, not a complete methodological audit. It uses one model and one small task; neither rejection/rework under v1.0.2 nor state-watch completeness across runs is established. The prior rework result applies to v1.0.1. Do not treat the smoke test as evidence of all contract rules, rejection of missing contracts, or cross-environment reproducibility.
+This is one successful launcher smoke test and reported engineering result, not a complete methodological audit. It uses one model and one small task; neither rejection/rework under v1.0.2 nor state-watch completeness across runs is established. The prior rework result applies to v1.0.1. After this smoke test, the launcher was refactored for readability to spell out the four native gateway starts and registrations instead of hiding them in a parameterized helper. The same role files, config, ports, launch order, readiness checks, registration and publication are intended; the refactored launcher needs a fresh smoke test. Do not treat the smoke test as evidence of all contract rules, rejection of missing contracts, or cross-environment reproducibility.
 
 ## Observed progression
 

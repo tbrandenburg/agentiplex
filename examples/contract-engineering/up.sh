@@ -21,6 +21,7 @@ done
 for port in 8080 8001 8002 8003 8004; do
   [[ -z $(ss -H -ltn "sport = :$port") ]] || { echo "Port $port already in use; settle/stop the previous team first." >&2; exit 2; }
 done
+# Prepare a fresh local workspace and run directory.
 gh auth status
 mkdir -p ./engineering
 W=$(cd ./engineering && pwd -P)
@@ -68,26 +69,48 @@ ready() {
   tail -n 15 "$logfile" >&2 || true
   return 1
 }
+# Start the middleware first.
 server=http://127.0.0.1:8080
 setsid agentiplexd --mcp --storage "$RUN/jetstream" </dev/null >"$RUN/daemon.log" 2>&1 &
 pid=$!; echo "$pid" >>"$RUN/pids"
 ready "$server/readyz" "$pid" "$RUN/daemon.log" 60
 
+# Native OpenCode configuration, scoped to the gateway processes.
 config='{"model":"github-copilot/claude-sonnet-5.5","mcp":{"agentiplex":{"type":"remote","url":"http://127.0.0.1:8080/mcp","timeout":2700000}}}'
-gateway() {
-  local role=$1 port=$2 pid
-  echo "Starting $role on $port (wait for native-role readiness)"
-  OPENCODE_CONFIG_CONTENT="$config" setsid opencode-a2a-lite \
-    --name "$role" --port "$port" --workspace "$W" --access inherit \
-    --system-prompt-file "$RUN/$role.md" </dev/null >"$RUN/$role.log" 2>&1 &
-  pid=$!; echo "$pid" >>"$RUN/pids"
-  ready "http://127.0.0.1:$port/.well-known/agent-card.json" "$pid" "$RUN/$role.log" 150
-  agentiplex --server "$server" register "$role" "http://127.0.0.1:$port" >/dev/null
-}
-gateway orchestrator 8001
-gateway developer 8002
-gateway tester 8003
-gateway reviewer 8004
+# Start each gateway and wait for its native role to be ready before starting the next.
+echo "Starting orchestrator on 8001"
+OPENCODE_CONFIG_CONTENT="$config" setsid opencode-a2a-lite \
+  --name orchestrator --port 8001 --workspace "$W" --access inherit \
+  --system-prompt-file "$RUN/orchestrator.md" </dev/null >"$RUN/orchestrator.log" 2>&1 &
+pid=$!; echo "$pid" >>"$RUN/pids"
+ready "http://127.0.0.1:8001/.well-known/agent-card.json" "$pid" "$RUN/orchestrator.log" 150
+agentiplex --server "$server" register orchestrator http://127.0.0.1:8001
+
+echo "Starting developer on 8002"
+OPENCODE_CONFIG_CONTENT="$config" setsid opencode-a2a-lite \
+  --name developer --port 8002 --workspace "$W" --access inherit \
+  --system-prompt-file "$RUN/developer.md" </dev/null >"$RUN/developer.log" 2>&1 &
+pid=$!; echo "$pid" >>"$RUN/pids"
+ready "http://127.0.0.1:8002/.well-known/agent-card.json" "$pid" "$RUN/developer.log" 150
+agentiplex --server "$server" register developer http://127.0.0.1:8002
+
+echo "Starting tester on 8003"
+OPENCODE_CONFIG_CONTENT="$config" setsid opencode-a2a-lite \
+  --name tester --port 8003 --workspace "$W" --access inherit \
+  --system-prompt-file "$RUN/tester.md" </dev/null >"$RUN/tester.log" 2>&1 &
+pid=$!; echo "$pid" >>"$RUN/pids"
+ready "http://127.0.0.1:8003/.well-known/agent-card.json" "$pid" "$RUN/tester.log" 150
+agentiplex --server "$server" register tester http://127.0.0.1:8003
+
+echo "Starting reviewer on 8004"
+OPENCODE_CONFIG_CONTENT="$config" setsid opencode-a2a-lite \
+  --name reviewer --port 8004 --workspace "$W" --access inherit \
+  --system-prompt-file "$RUN/reviewer.md" </dev/null >"$RUN/reviewer.log" 2>&1 &
+pid=$!; echo "$pid" >>"$RUN/pids"
+ready "http://127.0.0.1:8004/.well-known/agent-card.json" "$pid" "$RUN/reviewer.log" 150
+agentiplex --server "$server" register reviewer http://127.0.0.1:8004
+
+# Publish the approved contract. The operator submits the objective separately.
 agentiplex --server "$server" state put engineering contract --file "$RUN/contract.md" --revision 0
 trap - EXIT INT TERM
 printf '\nTeam ready. Review the instance: %q\n' "$RUN/contract.md"
