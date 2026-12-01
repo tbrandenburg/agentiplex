@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/spf13/cobra"
+	"github.com/tbrandenburg/agentiplex/internal/buildversion"
 	"github.com/spf13/viper"
 	"github.com/tbrandenburg/agentiplex/core"
 	"github.com/tbrandenburg/agentiplex/internal/api"
@@ -40,7 +41,7 @@ func Command() *cobra.Command {
 	}
 	for k,value:=range defaults{v.SetDefault(k,value)}
 	var config string
-	cmd:=&cobra.Command{Use:"agentiplexd",Short:"Agentiplex collaboration daemon",SilenceUsage:true,Args:cobra.NoArgs,RunE:func(cmd *cobra.Command,args []string)error{
+	cmd:=&cobra.Command{Use:"agentiplexd",Short:"Agentiplex collaboration daemon",Version:buildversion.Version(),SilenceUsage:true,Args:cobra.NoArgs,RunE:func(cmd *cobra.Command,args []string)error{
 		var raw []byte
 		if config!=""{
 			var err error

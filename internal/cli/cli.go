@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/spf13/cobra"
+	"github.com/tbrandenburg/agentiplex/internal/buildversion"
 	"github.com/tbrandenburg/agentiplex/internal/security"
 )
 
@@ -40,7 +41,7 @@ func Command()*cobra.Command{
 	base:=os.Getenv("AGENTIPLEX_SERVER")
 	if base==""{base="http://127.0.0.1:8080"}
 	r:=&remote{base:base,http:&http.Client{Timeout:150*time.Second}}
-	root:=&cobra.Command{Use:"agentiplex",Short:"Remote Agentiplex administration",SilenceUsage:true}
+	root:=&cobra.Command{Use:"agentiplex",Short:"Remote Agentiplex administration",Version:buildversion.Version(),SilenceUsage:true}
 	root.PersistentFlags().StringVar(&r.base,"server",base,"daemon HTTP URL")
 	var tokenFile,caFile string
 	root.PersistentFlags().StringVar(&tokenFile,"token-file",os.Getenv("AGENTIPLEX_TOKEN_FILE"),"bearer credential file")

@@ -7,13 +7,14 @@ RUN bash scripts/dashboard-assets.sh
 FROM --platform=$BUILDPLATFORM golang:1.26 AS build
 ARG TARGETOS
 ARG TARGETARCH
+ARG VERSION=dev
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
 COPY . .
 COPY --from=ui /src/internal/dashboard/static/vendor/ internal/dashboard/static/vendor/
-RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -mod=readonly -trimpath -o /out/agentiplexd ./cmd/agentiplexd && \
-    CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -mod=readonly -trimpath -o /out/agentiplex ./cmd/agentiplex && \
+RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -mod=readonly -trimpath -ldflags "-X github.com/tbrandenburg/agentiplex/internal/buildversion.release=$VERSION" -o /out/agentiplexd ./cmd/agentiplexd && \
+    CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -mod=readonly -trimpath -ldflags "-X github.com/tbrandenburg/agentiplex/internal/buildversion.release=$VERSION" -o /out/agentiplex ./cmd/agentiplex && \
     CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -mod=readonly -trimpath -o /out/simulated-agent ./examples/simulated-agent
 
 FROM debian:bookworm-slim AS runtime
