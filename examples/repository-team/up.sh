@@ -2,6 +2,7 @@
 # Convenience only: runs the README native commands in the background. No other logic.
 # Usage: ACCEPT_FULL_ACCESS=yes [CONTRACT_MODE=yes] up.sh <disposable-git-workspace>
 set -euo pipefail
+set +m # setsid execs in place in this non-job-control shell
 EX=$(cd "$(dirname "$0")" && pwd); ROOT=$EX/../..
 [[ ${ACCEPT_FULL_ACCESS:-} == yes ]] || { echo "developer and tester run with FULL ACCESS as your OS user (shell, files, network, Git). Use a disposable workspace/host, then set ACCEPT_FULL_ACCESS=yes." >&2; exit 2; }
 W=$(cd "${1:?usage: up.sh <disposable-git-workspace>}" && pwd)
@@ -19,7 +20,7 @@ if [[ ${CONTRACT_MODE:-} == yes ]]; then
 fi
 make -C "$ROOT" build >/dev/null
 setsid "$ROOT/bin/agentiplexd" --config "$EX/team.yaml" --storage "$RUN/jetstream" >"$RUN/daemon.log" 2>&1 &
-echo $! >> "$RUN/pids"
+LC_ALL=C TZ=UTC ps -o pid=,lstart= -p "$!" >> "$RUN/pids"
 curl -fs -o /dev/null --retry 60 --retry-delay 1 --retry-connrefused http://127.0.0.1:19080/readyz || { echo "daemon failed; see $RUN/daemon.log" >&2; exit 1; }
 gw() {  # name port access policy description [extra gateway flags]
   local role="$EX/roles/$1.md" policy="$4"
@@ -30,7 +31,7 @@ gw() {  # name port access policy description [extra gateway flags]
     esac
   fi
   setsid opencode-a2a-lite --name "$1" --description "$5" --workspace "$W" --system-prompt-file "$role" --port "$2" --access "$3" --policy-file "$P/$policy.json" --prompt-timeout 45m "${@:6}" >"$RUN/$1.log" 2>&1 &
-  echo $! >> "$RUN/pids"
+  LC_ALL=C TZ=UTC ps -o pid=,lstart= -p "$!" >> "$RUN/pids"
   curl -fs -o /dev/null --retry 120 --retry-delay 2 --retry-connrefused "http://127.0.0.1:$2/.well-known/agent-card.json" \
     || { echo "gateway $1 did not start; see $RUN/$1.log; stop with bash examples/down.sh $RUN" >&2; exit 1; }
   "$ROOT/bin/agentiplex" --server http://127.0.0.1:19080 register "$1" "http://127.0.0.1:$2" >/dev/null

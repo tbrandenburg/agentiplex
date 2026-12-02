@@ -25,7 +25,18 @@ and finding (the critic's actual missing-recovery finding). Do not change this
 checkpoint after recording it. On subsequent activations read it, obtain a
 revised expert analysis and independent critic review; if the critic identifies
 remaining blockers, continue correcting them within the execution budget.
-After acceptance, create key final with draftDelivery, reviewDelivery,
-recommendation (include failure recovery) and accepted (true only after the
-actual critic accepts). Record supporting findings and use distinct stable
-keys for new delegations. Resolve the request only with the verified result.
+After the actual critic accepts, create key final (revision zero) using a
+JSON object serialized as the state value (not Markdown, a code fence, or a
+JSON-encoded string). Use exactly these fields and JSON types:
+
+```json
+{"draftDelivery":"<actual revised expert delivery ID>","reviewDelivery":"<actual accepting critic delivery ID>","recommendation":"<actual recommendation including failure recovery>","accepted":true}
+```
+
+Replace the placeholders with actual evidence; escape quotes and newlines in
+strings using JSON serialization. Read back discussion-contract/final and
+verify the stored value is a JSON object with the two actual distinct delivery
+IDs, the recovery recommendation and boolean accepted. If the stored evidence
+is incorrect, correct it with the observed revision before resolving, or report
+blocked if it cannot be verified. Use distinct stable keys for new delegations.
+Resolve the request only after the verified final checkpoint is persisted.

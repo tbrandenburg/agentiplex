@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strings"
 
 	proto "github.com/a2aproject/a2a-go/v2/a2a"
 	"github.com/tbrandenburg/agentiplex/internal/adapters/execution"
@@ -65,6 +66,23 @@ func normalizeTask(t *proto.Task) *execution.Result {
 		r.State = "completed"
 	case proto.TaskStateFailed, proto.TaskStateCanceled, proto.TaskStateRejected:
 		r.State, r.Detail = "failed", string(t.Status.State)
+		if message := t.Status.Message; message != nil {
+			for _, part := range message.Parts {
+				if part == nil {
+					continue
+				}
+				text := strings.Join(strings.Fields(part.Text()), " ")
+				if text == "" {
+					continue
+				}
+				// Keep the diagnostic short; the full native result remains available.
+				if runes := []rune(text); len(runes) > 512 {
+					text = string(runes[:512]) + "…"
+				}
+				r.Detail += ": " + text
+				break
+			}
+		}
 	case proto.TaskStateInputRequired:
 		r.State, r.Detail = "input-required", "operator action required at target"
 	case proto.TaskStateAuthRequired:

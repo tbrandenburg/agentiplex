@@ -2,6 +2,7 @@ package a2a
 
 import (
 	"encoding/json"
+	"strings"
 	"testing"
 
 	proto "github.com/a2aproject/a2a-go/v2/a2a"
@@ -56,5 +57,33 @@ func TestNormalizeImmediateMessage(t *testing.T) {
 	raw, err := json.Marshal(message)
 	if err != nil || string(raw) != string(r.Native) {
 		t.Fatalf("native response changed: %s (%v)", r.Native, err)
+	}
+}
+
+func TestNormalizeFailedTaskDetail(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		state   proto.TaskState
+		message *proto.Message
+		want    string
+	}{
+		{"missing", proto.TaskStateFailed, nil, string(proto.TaskStateFailed)},
+		{"blank", proto.TaskStateFailed, proto.NewMessage(proto.MessageRoleAgent, proto.NewTextPart(" \n\t ")), string(proto.TaskStateFailed)},
+		{"text", proto.TaskStateFailed, proto.NewMessage(proto.MessageRoleAgent, proto.NewTextPart("ACP bridge unavailable")), string(proto.TaskStateFailed) + ": ACP bridge unavailable"},
+		{"mixed", proto.TaskStateRejected, proto.NewMessage(proto.MessageRoleAgent, proto.NewDataPart(map[string]any{"secret": "not text"}), proto.NewTextPart("  permission\n denied  ")), string(proto.TaskStateRejected) + ": permission denied"},
+		{"long", proto.TaskStateCanceled, proto.NewMessage(proto.MessageRoleAgent, proto.NewTextPart(strings.Repeat("å", 600))), string(proto.TaskStateCanceled) + ": " + strings.Repeat("å", 512) + "…"},
+		{"working", proto.TaskStateWorking, proto.NewMessage(proto.MessageRoleAgent, proto.NewTextPart("still working")), "downstream task active"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			task := &proto.Task{ID: "task-1", Status: proto.TaskStatus{State: tc.state, Message: tc.message}}
+			r := normalizeTask(task)
+			if r.Detail != tc.want {
+				t.Fatalf("detail = %q, want %q", r.Detail, tc.want)
+			}
+			raw, err := json.Marshal(task)
+			if err != nil || string(raw) != string(r.Native) {
+				t.Fatalf("native result changed: %s (%v)", r.Native, err)
+			}
+		})
 	}
 }

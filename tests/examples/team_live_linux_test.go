@@ -331,6 +331,7 @@ func (l *liveTeam) repository(scenario,prompt string,seconds int) {
 }
 
 func (l *liveTeam) autonomous(prompt string,seconds int) {
+	defer l.reportFailure("review","autonomous")
 	reg,err:=core.ParseRegistry(l.read("team.yaml"))
 	if err!=nil { l.t.Fatal(err) }
 	port:=func(name string)string{

@@ -2,13 +2,14 @@
 # Convenience only: runs the README native commands in the background. No other logic.
 # Usage: up.sh
 set -euo pipefail
+set +m # setsid execs in place in this non-job-control shell
 EX=$(cd "$(dirname "$0")" && pwd); ROOT=$EX/../..
 RUN=$(mktemp -d)                             # mode 0700; the gateway rejects group-writable policy paths
 cp -r "$EX/policies" "$RUN/policies" && chmod 700 "$RUN/policies" && chmod 600 "$RUN"/policies/*
 for r in pm architect; do mkdir "$RUN/$r"; cp "$EX/profiles/$r/opencode.json" "$RUN/$r/"; cp -r "$EX/fixture" "$RUN/$r/"; done
 make -C "$ROOT" build >/dev/null
 go build -C "$ROOT" -o bin/ ./examples/simulated-agent
-spawn() { local name=$1; shift; setsid "$@" >"$RUN/$name.log" 2>&1 & echo $! >> "$RUN/pids"; }
+spawn() { local name=$1; shift; setsid "$@" >"$RUN/$name.log" 2>&1 & LC_ALL=C TZ=UTC ps -o pid=,lstart= -p "$!" >> "$RUN/pids"; }
 spawn developer "$ROOT/bin/simulated-agent" --name developer --skill development --port 19083
 spawn tester-1  "$ROOT/bin/simulated-agent" --name tester-1   --skill testing     --port 19084
 spawn tester-2  "$ROOT/bin/simulated-agent" --name tester-2   --skill testing     --port 19085
