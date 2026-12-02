@@ -165,8 +165,12 @@ func runDiscussionContract(l *liveTeam,dir string){
  }
  var baseline,final struct{DraftDelivery,ReviewDelivery,Finding,Recommendation string;Accepted bool}
  var baselineState,finalState core.StateEntry
- if err=l.get(l.api+"/api/v1/state/discussion-contract/baseline",&baselineState);err!=nil||baselineState.Value==nil||json.Unmarshal([]byte(*baselineState.Value),&baseline)!=nil{t.Fatal("missing baseline checkpoint",err)}
- if err=l.get(l.api+"/api/v1/state/discussion-contract/final",&finalState);err!=nil||finalState.Value==nil||json.Unmarshal([]byte(*finalState.Value),&final)!=nil{t.Fatal("missing final evidence",err)}
+ if err=l.get(l.api+"/api/v1/state/discussion-contract/baseline",&baselineState);err!=nil{t.Fatal("missing baseline checkpoint:",err)}
+ if baselineState.Value==nil{t.Fatal("baseline checkpoint has no value")}
+ if err=json.Unmarshal([]byte(*baselineState.Value),&baseline);err!=nil{t.Fatalf("invalid baseline checkpoint JSON (revision %d, %d bytes): %v",baselineState.Revision,len(*baselineState.Value),err)}
+ if err=l.get(l.api+"/api/v1/state/discussion-contract/final",&finalState);err!=nil{t.Fatal("missing final evidence:",err)}
+ if finalState.Value==nil{t.Fatal("final evidence has no value")}
+ if err=json.Unmarshal([]byte(*finalState.Value),&final);err!=nil{t.Fatalf("invalid final evidence JSON (revision %d, %d bytes): %v",finalState.Revision,len(*finalState.Value),err)}
  if baselineState.UpdatedAt.After(first.UpdatedAt)||!strings.Contains(strings.ToLower(baseline.Finding),"recovery")||!final.Accepted||!strings.Contains(strings.ToLower(final.Recommendation),"recovery"){t.Fatal("missing observed checkpoint or accepted recovery analysis")}
  used:=map[string]bool{}
  for i,item:=range []struct{id,target string}{{baseline.DraftDelivery,"expert"},{baseline.ReviewDelivery,"critic"},{final.DraftDelivery,"expert"},{final.ReviewDelivery,"critic"}}{

@@ -64,7 +64,17 @@ jobs:
           # No credential forwarding; isolate the test from ambient keys
           # and OpenCode home/config. Only the synthetic fixture is reviewed.
           home=$(mktemp -d)
+          diagnostics="$RUNNER_TEMP/hybrid-team-diagnostics"
+          mkdir -m 700 "$diagnostics"
           trap 'rm -rf "$home"' EXIT
           env -i PATH="$PATH" HOME="$home" LANG=C.UTF-8 USER="$(id -un)" \
             GOMODCACHE="$(go env GOMODCACHE)" GOCACHE="$(go env GOCACHE)" \
-            make live-check MODEL="$CI_MODEL"
+            make live-check MODEL="$CI_MODEL" LIVE_ARGS="-prompt-timeout 10m -seconds 900 -diagnostics-dir '$diagnostics'"
+      - name: Retain synthetic failure diagnostics
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: hybrid-team-failure-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/hybrid-team-diagnostics/failure-diagnostics.json
+          if-no-files-found: warn
+          retention-days: 7
