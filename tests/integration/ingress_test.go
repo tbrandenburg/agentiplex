@@ -348,3 +348,74 @@ func testAcceptedTaskSurvivesRestart(t *testing.T,pool bool) {
 		t.Fatalf("downstream artifact missing: %s %v", raw, err)
 	}
 }
+
+func TestA2ADurableInputContinuation(t *testing.T) {
+	cfg := config(t)
+	cfg.TaskPollInterval = time.Second
+	cfg.HealthInterval = 0
+	b := open(t, cfg)
+	ctx := context.Background()
+	var calls atomic.Int32
+	var wrongTask atomic.Bool
+	var originalTask a2a.TaskID
+	var originalContext string
+	var mu sync.Mutex
+	target := httptest.NewUnstartedServer(nil)
+	base := "http://" + target.Listener.Addr().String()
+	card := &a2a.AgentCard{
+		Name: "Approval tester", Description: "Independent interruptible agent", Version: "0.1.0",
+		SupportedInterfaces: []*a2a.AgentInterface{a2a.NewAgentInterface(base+"/invoke", a2a.TransportProtocolJSONRPC)},
+		DefaultInputModes: []string{"text/plain"}, DefaultOutputModes: []string{"text/plain"},
+		Skills: []a2a.AgentSkill{{ID: "testing", Name: "Testing", Description: "Approval", Tags: []string{"testing"}}},
+	}
+	executor := a2asrv.AgentExecutorFunc(func(ctx context.Context, ec *a2asrv.ExecutorContext) iter.Seq2[a2a.Event, error] {
+		return func(yield func(a2a.Event,error) bool) {
+			n:=calls.Add(1)
+			mu.Lock()
+			if n==1 { originalTask=ec.TaskID; originalContext=ec.ContextID } else if originalTask!=ec.TaskID || originalContext!=ec.ContextID { wrongTask.Store(true) }
+			mu.Unlock()
+			if n==1 {
+				if !yield(&a2a.Task{ID:ec.TaskID,ContextID:ec.ContextID,Status:a2a.TaskStatus{State:a2a.TaskStateWorking}},nil){return}
+				msg:=a2a.NewMessage(a2a.MessageRoleAgent,a2a.NewTextPart("Approve reviewed change?"))
+				yield(a2a.NewStatusUpdateEvent(ec,a2a.TaskStateInputRequired,msg),nil)
+				return
+			}
+			yield(a2a.NewStatusUpdateEvent(ec,a2a.TaskStateCompleted,nil),nil)
+		}
+	})
+	mux:=http.NewServeMux()
+	mux.Handle("/invoke",a2asrv.NewJSONRPCHandler(a2asrv.NewHandler(executor)))
+	mux.Handle(a2asrv.WellKnownAgentCardPath,a2asrv.NewStaticAgentCardHandler(card))
+	target.Config.Handler=mux
+	target.Start()
+	t.Cleanup(target.Close)
+	if _,err:=b.Register(ctx,"approver",target.URL);err!=nil{t.Fatal(err)}
+	s,c:=ingressClient(t,b)
+	task:=nativeSend(t,c,sendRequest("approval-start","approver","prepare change",true))
+	suspended:=waitNative(t,c,task.ID,a2a.TaskStateInputRequired)
+	if suspended.Status.Message==nil || len(suspended.Status.Message.Parts)==0 || suspended.Status.Message.Parts[0].Text()!="Approve reviewed change?" {t.Fatalf("missing approval prompt: %+v",suspended.Status)}
+	d,err:=b.Delivery(string(task.ID));if err!=nil||d.State!="suspended"{t.Fatalf("suspension: %+v %v",d,err)}
+	if h,err:=b.AgentHealth("approver");err!=nil||!h.Busy{t.Fatalf("reservation: %+v %v",h,err)}
+	_ = c.Destroy();s.Close();b.Close()
+	b2:=open(t,cfg)
+	_,c2:=ingressClient(t,b2)
+	recovered:=nativeTask(t,c2,task.ID)
+	if recovered.ContextID!=task.ContextID||recovered.Status.State!=a2a.TaskStateInputRequired||calls.Load()!=1{t.Fatalf("lost suspension: %+v calls=%d",recovered,calls.Load())}
+	reply:=a2a.NewMessage(a2a.MessageRoleUser,a2a.NewTextPart("Approve"))
+	reply.ID="approval-reply";reply.TaskID=task.ID;reply.ContextID=task.ContextID
+	req:=&a2a.SendMessageRequest{Message:reply,Config:&a2a.SendMessageConfig{ReturnImmediately:true}}
+	// A read-only poll can temporarily own the record. Retry the same ID.
+	deadline:=time.Now().Add(10*time.Second)
+	for {
+		result,err:=c2.SendMessage(ctx,req)
+		if err==nil{if got,ok:=result.(*a2a.Task);!ok||got.ID!=task.ID{t.Fatalf("reply returned %v",result)};break}
+		if !errors.Is(err,a2a.ErrServerError)||time.Now().After(deadline){t.Fatal(err)}
+		time.Sleep(25*time.Millisecond)
+	}
+	waitNative(t,c2,task.ID,a2a.TaskStateCompleted)
+	duplicate:=nativeSend(t,c2,req)
+	if duplicate.ID!=task.ID||duplicate.Status.State!=a2a.TaskStateCompleted||calls.Load()!=2||wrongTask.Load(){t.Fatalf("continuation replay or changed downstream task: %+v calls=%d",duplicate,calls.Load())}
+	conflicting:=a2a.NewMessage(a2a.MessageRoleUser,a2a.NewTextPart("Reject"))
+	conflicting.ID=reply.ID;conflicting.TaskID=task.ID;conflicting.ContextID=task.ContextID
+	if _,err:=c2.SendMessage(ctx,&a2a.SendMessageRequest{Message:conflicting,Config:&a2a.SendMessageConfig{ReturnImmediately:true}});!errors.Is(err,a2a.ErrInvalidParams){t.Fatalf("conflicting duplicate: %v",err)}
+}

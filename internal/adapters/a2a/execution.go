@@ -33,7 +33,7 @@ func (c *Client) ResolveAgent(ctx context.Context, address string) (execution.Ag
 func (c *Client) CapacityKey(target string) string { return target }
 
 func (c *Client) Submit(ctx context.Context, req execution.Request) (*execution.Result, error) {
-	result, err := c.Send(ctx, req.Target, req.ID, req.Text)
+	result, err := c.send(ctx, req.Target, req.ID, req.Text, req.TaskID, req.ContextID)
 	if err != nil {
 		return nil, err
 	}

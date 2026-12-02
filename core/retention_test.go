@@ -65,9 +65,9 @@ func TestSweepRetentionSingleLimit(t *testing.T){
 	putDelivery(t,b,Delivery{ID:"expired",State:"completed",UpdatedAt:ago(8*day)})
 	putDelivery(t,b,Delivery{ID:"expired-failed",State:"failed",UpdatedAt:ago(31*day)})
 	putDelivery(t,b,Delivery{ID:"recent",State:"completed",UpdatedAt:ago(day)})
-	for _,s:=range []string{"queued","attempting","accepted","preparing"}{putDelivery(t,b,Delivery{ID:"open-"+s,State:s,UpdatedAt:ago(100*day)})}
+	for _,s:=range []string{"queued","attempting","accepted","suspended","preparing"}{putDelivery(t,b,Delivery{ID:"open-"+s,State:s,UpdatedAt:ago(100*day)})}
 	if _,err:=b.sweepRetention(context.Background(),now,7*day);err!=nil{t.Fatal(err)}
-	for id,want:=range map[string]bool{"expired":false,"expired-failed":false,"recent":true,"open-queued":true,"open-attempting":true,"open-accepted":true,"open-preparing":true}{
+	for id,want:=range map[string]bool{"expired":false,"expired-failed":false,"recent":true,"open-queued":true,"open-attempting":true,"open-accepted":true,"open-suspended":true,"open-preparing":true}{
 		if exists(b,id)!=want{t.Fatalf("%s exists=%v want %v",id,!want,want)}
 	}
 }

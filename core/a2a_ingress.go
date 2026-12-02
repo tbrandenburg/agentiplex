@@ -24,8 +24,8 @@ func (b *Bus) SendMessage(ctx context.Context, req *a2a.SendMessageRequest) (a2a
 	if msg.Role != a2a.MessageRoleUser || !validKey(msg.ID) {
 		return nil, a2a.NewError(a2a.ErrInvalidParams, "a user message with a nonempty messageId (max 256 bytes) is required")
 	}
-	if msg.TaskID != "" || msg.ContextID != "" || len(msg.ReferenceTasks) != 0 || len(msg.Extensions) != 0 || len(msg.Metadata) != 0 || len(req.Metadata) != 0 {
-		return nil, a2a.NewError(a2a.ErrUnsupportedOperation, "only new direct-send tasks are supported")
+	if len(msg.ReferenceTasks) != 0 || len(msg.Extensions) != 0 || len(msg.Metadata) != 0 || len(req.Metadata) != 0 {
+		return nil, a2a.NewError(a2a.ErrUnsupportedOperation, "message extensions, references and metadata are not supported")
 	}
 	if req.Config != nil {
 		if req.Config.PushConfig != nil {
@@ -46,6 +46,12 @@ func (b *Bus) SendMessage(ctx context.Context, req *a2a.SendMessageRequest) (a2a
 			}
 		}
 	}
+	if msg.TaskID != "" {
+		d, err := b.admitTaskReply(ctx, msg)
+		if err != nil { return nil, err }
+		return b.awaitIngress(ctx, req, d)
+	}
+	if msg.ContextID != "" { return nil, a2a.ErrUnsupportedOperation }
 	if len(msg.Parts) != 1 || msg.Parts[0] == nil {
 		return nil, a2a.NewError(a2a.ErrInvalidParams, "one structured data part is required")
 	}
@@ -86,6 +92,11 @@ func (b *Bus) SendMessage(ctx context.Context, req *a2a.SendMessageRequest) (a2a
 		}
 	}
 
+	return b.awaitIngress(ctx, req, d)
+}
+
+func (b *Bus) awaitIngress(ctx context.Context, req *a2a.SendMessageRequest, d Delivery) (a2a.SendMessageResult, error) {
+	var err error
 	var history *int
 	if req.Config != nil {
 		history = req.Config.HistoryLength
@@ -146,6 +157,9 @@ func ingressTask(d Delivery, history *int) *a2a.Task {
 		state = a2a.TaskStateWorking
 	case "completed":
 		state = a2a.TaskStateCompleted
+	case "suspended":
+		state = a2a.TaskStateInputRequired
+		if d.PendingReply != nil { state = a2a.TaskStateWorking }
 	case "input-required":
 		state = a2a.TaskStateInputRequired
 	case "auth-required":
@@ -167,6 +181,13 @@ func ingressTask(d Delivery, history *int) *a2a.Task {
 	if detail != "" {
 		task.Status.Message = a2a.NewMessageForTask(a2a.MessageRoleAgent, task, a2a.NewTextPart(detail))
 		task.Status.Message.ID = fmt.Sprintf("status-%s-%d", d.ID, d.UpdatedAt.UnixNano())
+	}
+	if d.State == "suspended" && d.PendingReply == nil {
+		var remote a2a.Task
+		if json.Unmarshal(d.Result, &remote) == nil && remote.Status.Message != nil {
+			task.Status.Message = a2a.NewMessageForTask(a2a.MessageRoleAgent, task, remote.Status.Message.Parts...)
+			task.Status.Message.ID = scopedID("status-", d.ID, interruptionKey(d.Result))
+		}
 	}
 	operation:=d.Kind
 	if operation==""{operation="send"}

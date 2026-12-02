@@ -120,10 +120,16 @@ func (c *Client) connect(ctx context.Context, endpoint string)(*a2aclient.Client
 }
 
 func (c *Client) Send(ctx context.Context,endpoint,id,text string)(proto.SendMessageResult,error){
+	return c.send(ctx,endpoint,id,text,"","")
+}
+
+func (c *Client) send(ctx context.Context,endpoint,id,text,taskID,contextID string)(proto.SendMessageResult,error){
 	cl,closeClient,err:=c.connect(ctx,endpoint);defer closeClient()
 	if err!=nil{return nil,err}
 	msg:=proto.NewMessage(proto.MessageRoleUser,proto.NewTextPart(text))
 	msg.ID=id
+	msg.TaskID=proto.TaskID(taskID)
+	msg.ContextID=contextID
 	return cl.SendMessage(ctx,&proto.SendMessageRequest{Message:msg,Config:&proto.SendMessageConfig{ReturnImmediately:true}})
 }
 

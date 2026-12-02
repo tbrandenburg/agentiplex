@@ -26,7 +26,7 @@ SendMessage with returnImmediately=true returns after durable enqueue. The defau
 | input-required | INPUT_REQUIRED |
 | auth-required | AUTH_REQUIRED |
 
-The original downstream message/task JSON is returned as a data artifact named downstream-response. Agentiplex-specific metadata under https://github.com/tbrandenburg/agentiplex exposes deliveryState, target and downstream task/context references. History contains the reconstructed original structured input (historyLength=0 omits it). No cross-agent session continuation, cancellation, list, push notifications, streaming, multi-tenant routing or intervention relay in this PR. Unsupported operations return native A2A errors and are not advertised.
+The original downstream message/task JSON is returned as a data artifact named downstream-response. Agentiplex-specific metadata under https://github.com/tbrandenburg/agentiplex exposes deliveryState, target and downstream task/context references. History contains the reconstructed original structured input (historyLength=0 omits it). Direct native A2A-to-A2A tasks support same-task text continuation as described below. Cancellation, list, push notifications, streaming and multi-tenant routing remain unsupported. Unsupported operations return native A2A errors and are not advertised.
 
 ## Provider-free demo
 
@@ -75,3 +75,37 @@ With secure server configuration, the public Agent Card advertises bearer authen
 ## Long-running accepted tasks
 
 SendMessage requests return immediately when supported. The per-request delivery.timeout is a transport/blocking ingress wait budget, not a remote execution deadline. delivery.max_attempts limits pre-submission reachability. Once a downstream task ID is known, Agentiplex observes it via GetTask indefinitely, at delivery.task_poll_interval (zero inherits retry_delay), with exponential backoff up to one minute for consecutive failed lookups. A failed/mismatched lookup retains accepted state, last valid result, task ID, assignment and busy reservation; detail, pollFailures and lastObservedAt distinguish lost observability from a confirmed terminal outcome. Successful lookup resets failures. State survives restart. No automatic replay, task cancellation or reassignment. A permanently missing remote task may require future explicit reconciliation; it is not safe to infer execution failure from lost contact. Old terminal uncertain records remain terminal.
+
+## Durable input-required continuation (direct native A2A)
+
+For a direct native A2A send to a native A2A endpoint, a downstream
+INPUT_REQUIRED task with task and context IDs becomes a nonterminal
+`suspended` delivery. GetTask returns INPUT_REQUIRED and the downstream
+status message parts. The task survives daemon restart and terminal-record
+retention, with the original endpoint reserved. No worker or HTTP connection
+is held while waiting. The existing broker work item is redelivered for
+read-only observation once a minute (or at an explicitly configured
+delivery.task_poll_interval). No automatic execution or approval occurs.
+
+SendMessage with a new messageId, the existing Agentiplex taskId, matching
+contextId (if provided), user role and one plain text part admits a reply.
+Use returnImmediately=true and poll GetTask. The receipt may remain WORKING
+until the next observation. If a poll is in flight, retry the same messageId
+after the transient server error. The message ID is scoped to the task:
+identical retries return the same task; conflicting text is rejected.
+At most one reply is queued at a time; the retained task supports up to 256
+distinct continuation messages. The original task/context/endpoint are pinned.
+
+Before forwarding, the worker observes the downstream task. If the task or
+interruption changed, the reply is not forwarded; inspect the resulting
+status. The downstream agent must validate authorization and stale decisions.
+Once the continuation attempt is persisted, a lost response or crash is
+uncertain, never blindly replayed. The existing operator abandonment operation
+can release a suspended reservation after independently confirming remote
+execution stopped.
+
+This is generic text continuation, not an approval engine. Do not send secrets
+in persisted text. The downstream runtime must persist its own execution
+context and enforce the approval policy. AUTH_REQUIRED, CLI/MCP submissions,
+collections, ACP/AHP and until-done retain their existing intervention semantics.
+Older terminal intervention records are not automatically reopened.

@@ -19,7 +19,7 @@ func terminalState(s string)bool{
 // pendingState includes unfinished broadcast admission. Unknown states are
 // deliberately not treated as pending or terminal.
 func pendingState(state string)bool{
-	switch state{case "preparing","queued","attempting","accepted","fanout","continuing":return true}
+	switch state{case "preparing","queued","attempting","accepted","suspended","fanout","continuing":return true}
 	return false
 }
 
@@ -35,6 +35,8 @@ type Delivery struct {
 	ID string `json:"id"`
 	Caller string `json:"caller,omitempty"` // immutable authenticated agent ID; empty for operator/local submissions
 	IngressMessageID string `json:"ingressMessageId,omitempty"`
+	ReplyIDs map[string]string `json:"replyIds,omitempty"` // continuation ID -> payload digest, retained with task
+	PendingReply *taskReply `json:"pendingReply,omitempty"`
 	Target string `json:"target"`
 	Text string `json:"text"`
 	Protocol string `json:"protocol,omitempty"`

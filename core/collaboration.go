@@ -137,7 +137,7 @@ func (b *Bus) broadcastView(d Delivery)(Delivery,error){
 }
 
 // activeCapacity protects capacity across the independent direct/pool queues.
-// Persisted attempting and accepted records reserve capacity across restart.
+// Persisted attempting, accepted and suspended records reserve capacity across restart.
 // New reservations are checked and persisted atomically under b.mu.
 func (b *Bus) activeCapacity(exclude string)(map[string]bool,error){
 	active:=map[string]bool{}
@@ -145,7 +145,7 @@ func (b *Bus) activeCapacity(exclude string)(map[string]bool,error){
 	for _,id:=range ks{
 		if id==exclude{continue}
 		d,e:=b.rawDelivery(id);if e!=nil{return nil,e}
-		if d.State=="accepted"||d.State=="attempting"{active[d.binding().key()]=true}
+		if d.State=="accepted"||d.State=="attempting"||d.State=="suspended"{active[d.binding().key()]=true}
 	}
 	return active,nil
 }
