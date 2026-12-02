@@ -21,7 +21,9 @@ imposed by the middleware.
 
 Use shared state namespace discussion-contract for this example. Create key
 baseline (revision zero) as a JSON document with draftDelivery, reviewDelivery,
-and finding (the critic's actual missing-recovery finding). Do not change this
+and finding (the critic's actual missing-recovery finding). Begin finding with
+"Missing failure recovery:" followed by the critic's actual finding. Read the
+baseline back before returning from the first activation. Do not change this
 checkpoint after recording it. On subsequent activations read it, obtain a
 revised expert analysis and independent critic review; if the critic identifies
 remaining blockers, continue correcting them within the execution budget.
@@ -30,13 +32,16 @@ JSON object serialized as the state value (not Markdown, a code fence, or a
 JSON-encoded string). Use exactly these fields and JSON types:
 
 ```json
-{"draftDelivery":"<actual revised expert delivery ID>","reviewDelivery":"<actual accepting critic delivery ID>","recommendation":"<actual recommendation including failure recovery>","accepted":true}
+{"draftDelivery":"<actual revised expert delivery ID>","reviewDelivery":"<actual accepting critic delivery ID>","recommendation":"<actual recommendation>. Failure recovery: <concrete recovery analysis for both alternatives>","accepted":true}
 ```
 
 Replace the placeholders with actual evidence; escape quotes and newlines in
 strings using JSON serialization. Read back discussion-contract/final and
 verify the stored value is a JSON object with the two actual distinct delivery
-IDs, the recovery recommendation and boolean accepted. If the stored evidence
+IDs, boolean accepted, and a recommendation containing an explicit "Failure
+recovery:" section with the actual reviewed recovery analysis. The literal word
+"recovery" must be present in both baseline.finding and final.recommendation;
+synonyms alone are not sufficient for this demonstration's evidence check. If the stored evidence
 is incorrect, correct it with the observed revision before resolving, or report
 blocked if it cannot be verified. Use distinct stable keys for new delegations.
 Resolve the request only after the verified final checkpoint is persisted.

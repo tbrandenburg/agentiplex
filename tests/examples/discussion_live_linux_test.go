@@ -171,7 +171,18 @@ func runDiscussionContract(l *liveTeam,dir string){
  if err=l.get(l.api+"/api/v1/state/discussion-contract/final",&finalState);err!=nil{t.Fatal("missing final evidence:",err)}
  if finalState.Value==nil{t.Fatal("final evidence has no value")}
  if err=json.Unmarshal([]byte(*finalState.Value),&final);err!=nil{t.Fatalf("invalid final evidence JSON (revision %d, %d bytes): %v",finalState.Revision,len(*finalState.Value),err)}
- if baselineState.UpdatedAt.After(first.UpdatedAt)||!strings.Contains(strings.ToLower(baseline.Finding),"recovery")||!final.Accepted||!strings.Contains(strings.ToLower(final.Recommendation),"recovery"){t.Fatal("missing observed checkpoint or accepted recovery analysis")}
+ if baselineState.UpdatedAt.After(first.UpdatedAt){
+  t.Fatalf("baseline checkpoint persisted after first activation: baseline=%s first=%s",baselineState.UpdatedAt,first.UpdatedAt)
+ }
+ if !strings.Contains(strings.ToLower(baseline.Finding),"recovery"){
+  t.Fatal("baseline.finding does not explicitly identify missing recovery")
+ }
+ if !final.Accepted{
+  t.Fatal("final.accepted is not true")
+ }
+ if !strings.Contains(strings.ToLower(final.Recommendation),"recovery"){
+  t.Fatal("final.recommendation does not explicitly identify failure recovery")
+ }
  used:=map[string]bool{}
  for i,item:=range []struct{id,target string}{{baseline.DraftDelivery,"expert"},{baseline.ReviewDelivery,"critic"},{final.DraftDelivery,"expert"},{final.ReviewDelivery,"critic"}}{
   var d core.Delivery
