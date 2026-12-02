@@ -396,6 +396,13 @@ func TestA2ADurableInputContinuation(t *testing.T) {
 	if suspended.Status.Message==nil || len(suspended.Status.Message.Parts)==0 || suspended.Status.Message.Parts[0].Text()!="Approve reviewed change?" {t.Fatalf("missing approval prompt: %+v",suspended.Status)}
 	d,err:=b.Delivery(string(task.ID));if err!=nil||d.State!="suspended"{t.Fatalf("suspension: %+v %v",d,err)}
 	if h,err:=b.AgentHealth("approver");err!=nil||!h.Busy{t.Fatalf("reservation: %+v %v",h,err)}
+	other:=&agentService{}
+	other.start(t,false)
+	t.Cleanup(other.stop)
+	if _,err:=b.Register(ctx,"other",other.URL());err!=nil{t.Fatal(err)}
+	work,err:=b.Send(ctx,"other","unrelated work","unrelated-work")
+	if err!=nil{t.Fatal(err)}
+	wait(t,b,work.ID,"completed")
 	_ = c.Destroy();s.Close();b.Close()
 	b2:=open(t,cfg)
 	_,c2:=ingressClient(t,b2)

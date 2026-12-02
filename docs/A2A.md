@@ -23,7 +23,8 @@ SendMessage with returnImmediately=true returns after durable enqueue. The defau
 | completed | COMPLETED |
 | failed | FAILED |
 | uncertain | FAILED (bus cannot confirm outcome; NOT evidence that the remote task failed) |
-| input-required | INPUT_REQUIRED |
+| suspended | INPUT_REQUIRED (WORKING if a reply is queued) |
+| input-required | INPUT_REQUIRED (not resumable) |
 | auth-required | AUTH_REQUIRED |
 
 The original downstream message/task JSON is returned as a data artifact named downstream-response. Agentiplex-specific metadata under https://github.com/tbrandenburg/agentiplex exposes deliveryState, target and downstream task/context references. History contains the reconstructed original structured input (historyLength=0 omits it). Direct native A2A-to-A2A tasks support same-task text continuation as described below. Cancellation, list, push notifications, streaming and multi-tenant routing remain unsupported. Unsupported operations return native A2A errors and are not advertised.
