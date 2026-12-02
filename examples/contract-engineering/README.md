@@ -127,7 +127,16 @@ agentiplex --server http://127.0.0.1:8080 state watch engineering | tee /absolut
 agentiplex --server http://127.0.0.1:8080 events --follow --after 0 | tee /absolute/run/events.jsonl
 ```
 
-Wait for the state-watch ready marker, then send the approved objective as above. Stop foreground processes yourself once work settles. No `--until-done`, blocking ask or external workflow engine is needed.
+Wait for the state-watch ready marker. Save the exact objective (without a trailing newline) in the run directory and submit from there, for example:
+
+```bash
+cd /absolute/run
+printf '%s' 'Resolve issue #272 in the GitHub repository tbrandenburg/playground.' > objective.txt
+agentiplex --server http://127.0.0.1:8080 send orchestrator \
+  --file objective.txt --idempotency-key engineering-objective --wait
+```
+
+The objective must exactly match the approved contract. Stop foreground processes yourself once work settles. No `--until-done`, blocking ask or external workflow engine is needed.
 
 ## Inspect, recover, stop
 
