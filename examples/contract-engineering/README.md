@@ -2,7 +2,7 @@
 
 Four autonomous agents resolve a GitHub issue using a shared living Markdown [contract](contract.md). The launcher starts tools and captures evidence; it never schedules agents or submits work. The agents decide how to fulfil the contract.
 
-**Experimental, manual inference example.** The previous launcher was smoke-tested once at `f903c4b` (playground #272); the revised launcher and gateway v0.10.4 need a fresh real-agent run. See [ESSENTIALS.md](ESSENTIALS.md) for the collaboration method and [EXPERIMENTS.md](EXPERIMENTS.md) for historical results.
+**Experimental, manual inference example.** The previous launcher was smoke-tested once at `f903c4b` (playground #272); the revised launcher and gateway v0.10.4 need a fresh real-agent run. Current contract version: 1.0.3. See [ESSENTIALS.md](ESSENTIALS.md) for the collaboration method and [EXPERIMENTS.md](EXPERIMENTS.md) for historical results.
 
 ## Quick start
 

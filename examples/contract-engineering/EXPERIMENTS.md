@@ -32,6 +32,24 @@ The first invocation was wrapped in `timeout 600 bash up.sh … | tail`; gateway
 
 This is one successful launcher smoke test and reported engineering result, not a complete methodological audit. It uses one model and one small task; neither rejection/rework under v1.0.2 nor state-watch completeness across runs is established. The prior rework result applies to v1.0.1. After this smoke test, the launcher was refactored for readability to spell out the four native gateway starts and registrations instead of hiding them in a parameterized helper. The same role files, config, ports, launch order, readiness checks, registration and publication are intended; the refactored launcher needs a fresh smoke test. Do not treat the smoke test as evidence of all contract rules, rejection of missing contracts, or cross-environment reproducibility.
 
+## Experiment 5: v1.0.2 campaign, playground #268-#272 (3 runs each)
+
+Source: [campaign report on PR #83](https://github.com/tbrandenburg/agentiplex/pull/83). Frozen v1.0.2 contract, roles and launcher at `127057f`, gateway 0.10.4, OpenCode 2.4.2, `github-copilot/claude-sonnet-5.5`, one fresh workspace per run, no intervention. **13 of 15 runs closed with a correct candidate; 2 of 15 stalled (both #272).** Closed runs took 80-108 s from submission, with 6 revisions and 5 deliveries each, and no rework. In both stalls the receiver refused the handover because the manually maintained Handover-history row was missing or in the wrong table, although revision, Status and responsibility were correct (2 of 55 transfers); no actor held the baton and every delivery had settled. The v1.0.2 results remain valid for v1.0.2 only.
+
+## Experiment 6: v1.0.3 (no handover history), playground #272, 10 runs
+
+Source: [report on PR #83](https://github.com/tbrandenburg/agentiplex/pull/83). The investigation found the history row to be a second copy of Current responsibility. v1.0.3 removes the table and its maintenance and validation rules; revision checking, responsibility, ownership, CAS, idempotency and direct notifications are unchanged. Same environment as experiment 5, 10 fresh workspaces.
+
+| Measure | v1.0.2 #272 (3 runs) | v1.0.3 #272 (10 runs) |
+| --- | --- | --- |
+| Closed with correct candidate | 1 of 3 | 10 of 10 |
+| Receiver refusals | 2 | 0 |
+| Independent acceptance checks and tests | pass (stalled candidate also correct) | pass 10 of 10 (43-45 tests, base 37) |
+| Time to closure | 99 s (one run) | 93-124 s, 6 revisions and 5 deliveries in 9 runs |
+| Natural rework | none | 1 run (8 revisions, 7 deliveries): see below |
+
+In one run the tester's first state write failed and its re-applied write lost the evidence edits. The reviewer noticed that C4, C7 and C9 were unchecked, recorded a finding, withheld C8 and handed back to the tester, who recorded the evidence; the reviewer then accepted. This is the finding-and-return behaviour the contract describes. It was not a code rejection. Ten runs on one issue, one model and one day do not establish a rate: a clean 10 of 10 only bounds the success rate at about 74% or more (95%, one-sided), and the difference to the v1.0.2 all-issue rate (13 of 15) is not statistically significant. Rework after a genuine code rejection is still not demonstrated.
+
 ## Observed progression
 
 Experiment 2: 0 → 1 → 5 → 8 → 9 → 10 checked obligations. The orchestrator was active only at the beginning and closure; direct developer/tester/reviewer handovers advanced the Markdown.
@@ -39,6 +57,8 @@ Experiment 2: 0 → 1 → 5 → 8 → 9 → 10 checked obligations. The orchestr
 Experiment 3: 0 → 1 → 1 → 1 → 5 → 8 → 8 → 6 → 8 → 9 → 10. Reviewer found a real stray empty Python code fence in README and rejected candidate c9c75f0. Developer corrected it in 11d3c38, reopened two stale approvals, tester reverified and reviewer accepted. This is the strongest evidence that open contract obligations can drive autonomous rework without a scheduler. The orchestrator's post-transfer repairs and correction message still violated single-writer discipline.
 
 ## What this package changes
+
+v1.0.3 (after experiment 5) removes the Handover-history table and its rules; the bullets below describe the design up to v1.0.2.
 
 - Keep the actor-owned Markdown, direct handovers and independent owners that worked in experiments 2–3. No new middleware mode or JSON contract.
 - Absolute root instantiated explicitly, literal safe substitution and nonempty preflight; reject missing/invalid contract rather than reconstruct an unapproved instance.
@@ -52,7 +72,7 @@ Experiment 3: 0 → 1 → 1 → 1 → 5 → 8 → 8 → 6 → 8 → 9 → 10. Re
 
 ## Next validation
 
-Freeze v1.0.2 and the exact role prompts, and run in a separate environment across multiple real or representative issues: bug repair, feature, behavior-preserving refactor, docs/API consistency, genuine blocker. Vary repositories/languages and later models, not the contract after each run. Keep independent run storage and evidence. Do not force a rejection just to generate a rework loop. Separate valid runs from setup/operator errors while reporting both.
+Freeze v1.0.3 and the exact role prompts, and run in a separate environment across multiple real or representative issues: bug repair, feature, behavior-preserving refactor, docs/API consistency, genuine blocker. Vary repositories/languages and later models, not the contract after each run. Keep independent run storage and evidence. Do not force a rejection just to generate a rework loop. Separate valid runs from setup/operator errors while reporting both.
 
 For each run record: objective and approved template hash/version, versions/model, actual paths and commits, observed revision values, delivery IDs/results and timing, evidence for each owned criterion, violations/recovery, human intervention, final independent engineering checks and settled deliveries. Report passed/failed/not demonstrated/not applicable separately for engineering and methodology. Record no fabricated evidence or retrospectively repaired contract. Count failures as well as successes. This package is a manually smoke-tested example awaiting repeated reproducibility testing, not an established contract.
 
