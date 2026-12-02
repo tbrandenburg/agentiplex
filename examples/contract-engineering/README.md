@@ -41,18 +41,18 @@ Run with Bash, not by sourcing the script. It prepares the instance, starts a de
 
 ### 3. Review, submit and inspect
 
-Review the printed `cat .../contract.md` output. If approved, copy the printed `agentiplex send` command, which is an ordinary send of the exact saved objective:
+Run the printed sections separately, in order. First change into the printed run directory (`cd ...`) and review `cat contract.md`. If approved, execute the printed ordinary send of the exact saved objective:
 
 ```bash
 agentiplex --server http://127.0.0.1:8080 send orchestrator \
-  --file /absolute/run/objective.txt --idempotency-key engineering-objective --wait
+  --file objective.txt --idempotency-key engineering-objective --wait
 ```
 
 No separate observer terminals are needed. Open the dashboard at http://127.0.0.1:8080/ui/ or run the printed state-get and messages-list commands. **The wait covers the first delivery, not contract completion.** Subsequent actors hand over responsibility directly. Do not send unrelated work to the dedicated daemon.
 
 ### 4. Finish and repeat
 
-When the contract is closed and all relevant deliveries have settled, independently verify the candidate and evidence. Save the final state and delivery list with the printed commands, complete the run's `REPORT.md` and stop with the printed `bash .../examples/down.sh ...` command. Blocked/stalled/failed runs are results too: retain their evidence, reconcile any active or uncertain work before stopping or retrying, and never fabricate closure.
+When the contract is closed and all relevant deliveries have settled, independently verify the candidate and evidence. Save the final state and delivery list with the printed commands, complete the run's `REPORT.md` and stop with the printed `bash .../examples/down.sh .` command from that run directory. Blocked/stalled/failed runs are results too: retain their evidence, reconcile any active or uncertain work before stopping or retrying, and never fabricate closure.
 
 For an independent trial, create a **new empty parent directory** (e.g. `trial-002`) and run the same command with the same template, prompts, versions and model. This isolates clones/worktrees as well as storage. Run one team at a time on ports 8080 and 8001–8004. Reusing the same parent creates fresh run storage, but may reuse clones/worktrees/config; record that as a different test condition.
 
@@ -84,7 +84,7 @@ The living instance is `engineering/contract` in Agentiplex state, not the initi
 
 ## Native commands (without the launcher)
 
-The example is intentionally just native commands. Prepare the absolute engineering root and fresh private run directory, create repository/worktree subdirectories, copy the supplied `opencode.json` only if no workspace config exists, instantiate the two placeholders in `contract.md`, and concatenate `roles/common.md` with each professional role. Review the nonempty contract (maximum 16 KiB UTF-8).
+The launcher follows the same sequence of explicit native commands shown here, plus simple Bash for preparation, bounded readiness checks, process bookkeeping and passive evidence capture. It does not interpret the contract or wrap native commands in a launcher framework. Prepare the absolute engineering root and fresh private run directory, create repository/worktree subdirectories, copy the supplied `opencode.json` only if no workspace config exists, instantiate the two placeholders in `contract.md`, and concatenate `roles/common.md` with each professional role. Review the nonempty contract (maximum 16 KiB UTF-8).
 
 Start the daemon in its own terminal:
 
