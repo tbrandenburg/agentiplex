@@ -23,7 +23,7 @@ Only the coordinator has explicit delegation grants. In ordinary mode the full-a
 
 ## Quick start
 
-Install the [common tools](../README.md#setup) once (OpenCode 2.4.1, gateway 0.10.4, Bun 1.4.4).
+Install the [common tools](../README.md#setup) once (OpenCode 2.4.1, gateway 0.10.5, Bun 1.4.4).
 Use a disposable host and checkout, with free ports 19080–19085 and sufficient disk for JetStream.
 Review the workspace's configuration and select an approved model first. Free models are for public or synthetic code only.
 

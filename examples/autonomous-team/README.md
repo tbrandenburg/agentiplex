@@ -19,7 +19,7 @@ itself with the MCP tools it is granted. No orchestration layer, no generated te
 
 ## Quick start
 
-Install the [common tools](../README.md#setup) once (OpenCode 2.4.1, gateway 0.10.4, Bun 1.4.4).
+Install the [common tools](../README.md#setup) once (OpenCode 2.4.1, gateway 0.10.5, Bun 1.4.4).
 Use a disposable host, free ports 19080–19086 and sufficient disk for JetStream.
 From the Agentiplex checkout:
 

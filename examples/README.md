@@ -5,7 +5,7 @@ For native A2A, ACP and AHP in one team without a gateway, see the
 
 For a manual inherited-configuration team using actor-owned living Markdown to resolve GitHub issues, see [contract-engineering](contract-engineering/README.md) and its [contract essentials](contract-engineering/ESSENTIALS.md). This experimental example is not CI-tested; its reported experiments and limitations are documented separately.
 
-New here? Start with the [three-agent README quickstart](../README.md#three-real-agents) (gateway 0.10.4), a read-only topic discussion with no launcher script. The sections below describe the larger engineering examples.
+New here? Start with the [three-agent README quickstart](../README.md#three-real-agents) (gateway 0.10.5), a read-only topic discussion with no launcher script. The sections below describe the larger engineering examples.
 
 Applies to `repository-team` and `autonomous-team`. These start real, partly
 full-access OpenCode agents with their **native commands**; each example has one `team.yaml` that is passed unchanged to
@@ -21,14 +21,14 @@ The repository-team launcher still requires explicit `ACCEPT_FULL_ACCESS=yes` an
 
 ## Setup
 - Go 1.26+, Git, Make, Node/npm, and Bun 1.4.4 (the gateway needs `bun` on PATH). The acceptance tests use the same Go toolchain; live verification requires explicit opt-in.
-- Use `opencode` 2.4.1 and gateway 0.10.4, the same native-role runtime as the three-agent quickstart; both and `bun` must be on PATH:
+- Use `opencode` 2.4.1 and gateway 0.10.5, the same native-role runtime as the three-agent quickstart; both and `bun` must be on PATH:
   ```sh
-  npm install --global @opencode/cli@2.4.1 @tbrandenburg/opencode-a2a-lite@0.10.4
+  npm install --global @opencode/cli@2.4.1 @tbrandenburg/opencode-a2a-lite@0.10.5
   ```
-  (`npx @tbrandenburg/opencode-a2a-lite@0.10.4 ...` also works, but stopping the npx wrapper can orphan the real gateway.)
+  (`npx @tbrandenburg/opencode-a2a-lite@0.10.5 ...` also works, but stopping the npx wrapper can orphan the real gateway.)
 - Gateway policy files (`--policy-file`) must be outside the workspace, owned by you and neither they nor any ancestor
   directory may be group/world-writable. If your checkout or umask makes them group-writable, use private copies as the READMEs do.
-  See the upstream [native role evidence](https://github.com/tbrandenburg/opencode-a2a-lite/blob/v0.10.4/docs/native-roles.md) for verified versions.
+  See the upstream [native role evidence](https://github.com/tbrandenburg/opencode-a2a-lite/blob/v0.10.5/docs/native-roles.md) for verified versions.
 
 ## Secure mode (verified HTTPS + per-agent tokens)
 

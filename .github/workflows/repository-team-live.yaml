@@ -38,9 +38,10 @@ jobs:
           bun-version: '1.4.4'
       - name: Install verified native-role runtime
         run: |
-          npm install --global @opencode/cli@2.4.1 @tbrandenburg/opencode-a2a-lite@0.10.4
+          npm install --global @opencode/cli@2.4.1 @tbrandenburg/opencode-a2a-lite@0.10.5
           opencode --version
           opencode-a2a-lite --version
+          test "$(opencode-a2a-lite --version)" = '0.10.5'
           test "$(bun --version)" = "1.4.4"
           make dashboard-assets
       - name: Five real agents on synthetic repository (no credentials)
