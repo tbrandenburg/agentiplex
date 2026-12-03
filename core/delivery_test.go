@@ -11,6 +11,7 @@ func TestDeliveryStateClassification(t *testing.T) {
 		{"queued", false, true, false},
 		{"attempting", false, true, false},
 		{"accepted", false, true, false},
+		{"suspended", false, true, false},
 		{"fanout", false, true, false},
 		{"broadcast-admitted", false, false, false},
 		{"completed", true, false, true},

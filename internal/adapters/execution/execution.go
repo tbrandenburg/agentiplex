@@ -37,6 +37,8 @@ type Request struct {
 	Target string
 	ID     string
 	Text   string
+	TaskID string // nonempty only for a native same-task continuation
+	ContextID string
 }
 
 type Ref struct {

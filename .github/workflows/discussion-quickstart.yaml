@@ -42,11 +42,11 @@ jobs:
       - name: README setup (build and install)
         run: |
           make build && sudo make install
-          npm install --global @opencode/cli@2.4.1 @tbrandenburg/opencode-a2a-lite@0.10.4
+          npm install --global @opencode/cli@2.4.1 @tbrandenburg/opencode-a2a-lite@0.10.5
           cmp bin/agentiplex "$(command -v agentiplex)"
           cmp bin/agentiplexd "$(command -v agentiplexd)"
           test "$(opencode --version)" = 'opencode v2.4.1'
-          test "$(opencode-a2a-lite --version)" = '0.10.4'
+          test "$(opencode-a2a-lite --version)" = '0.10.5'
           test "$(bun --version)" = '1.4.4'
       - name: Execute ordinary, until-done and actor-owned README commands with three real read-only agents
         shell: bash

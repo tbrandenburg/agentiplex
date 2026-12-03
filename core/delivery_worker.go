@@ -125,7 +125,7 @@ func(b *Bus) process(ctx context.Context,m *nats.Msg){
 	case "attempting":
 		// A previous process might have sent a prompt before crashing.
 		b.settle(m,&d,"uncertain","previous send outcome unknown; no automatic replay");return
-	case "accepted":
+	case "accepted","suspended":
 		b.poll(ctx,m,&d);return
 	case "preparing","queued":
 	default:
@@ -161,6 +161,8 @@ func(b *Bus) recordExecution(m *nats.Msg,d *Delivery,r *execution.Result){
 	switch {
 	case r.State=="accepted":
 		b.laterAfter(m,d,"accepted",r.Detail,b.cfg.pollDelay(0))
+	case r.State=="input-required" && resumableA2A(*d) && d.TaskID!="" && d.ContextID!="":
+		b.laterAfter(m,d,"suspended",r.Detail,b.suspendedPollDelay())
 	case terminalState(r.State):
 		b.settle(m,d,r.State,r.Detail)
 	default:
@@ -190,8 +192,24 @@ func(b *Bus) poll(ctx context.Context,m *nats.Msg,d *Delivery){
 		if d.PollFailures<63{d.PollFailures++}
 		detail:="task status unavailable; monitoring continues"
 		if err==nil{detail="task status invalid; monitoring continues"}
-		b.laterAfter(m,d,"accepted",detail,b.cfg.pollDelay(d.PollFailures))
+		delay:=b.cfg.pollDelay(d.PollFailures)
+		if d.State=="suspended" { delay=b.suspendedPollDelay() }
+		b.laterAfter(m,d,d.State,detail,delay)
 		return
+	}
+	if d.State=="suspended" || len(d.ReplyIDs)>0 {
+		if r.ContextID!=d.ContextID {
+			b.settle(m,d,"uncertain","downstream context changed; no automatic replay");return
+		}
+	}
+	if d.PendingReply!=nil {
+		if r.State=="input-required" && interruptionKey(r.Native)==d.PendingReply.Interruption {
+			b.resumeTask(ctx,m,d);return
+		}
+		// The task progressed or asked a different question out of band.
+		// Do not apply a queued reply to an interruption we did not observe.
+		d.PendingReply=nil
+		r.Detail="queued reply not sent: downstream interruption changed; "+r.Detail
 	}
 	b.recordExecution(m,d,r)
 }

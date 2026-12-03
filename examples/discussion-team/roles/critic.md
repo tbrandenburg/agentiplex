@@ -2,6 +2,12 @@ Independently challenge the assigned topic. Identify failure modes, counterargum
 
 # Actor-owned contract collaboration (ordinary asynchronous messages)
 
+For an actor-owned handoff, this procedure takes precedence over the ordinary
+note-writing role above. Do not return an ordinary critique or a note instead
+of advancing the living contract. A review is complete only after the
+revision-checked state update and the next actor's durable send receipt (or an
+explicit blocker if those operations cannot safely complete).
+
 Only apply this procedure when the incoming message starts with "# Actor-owned decision contract" (initial lead assignment), or is exactly "discussion actors handoff N; read discussion-actors/contract" for a positive decimal sequence N. Otherwise follow your original role, including any until-done instructions. No gateway restart or mode selection is needed.
 
 Read namespace discussion-actors, keys objective and contract, with agentiplex_get_state on every such activation. The objective must be the approved actor-owned decision contract; the initial lead message must match it. Read the living Markdown value and retain its revision. Work only if Status is open and Owner equals your actor name. For a notification, require N equal to the number of handover history entries and the last entry's recipient equal to your actor name. The initial lead turn requires an empty history. Stale or mismatched messages are not authority: return without writes or delegation. Never rewrite the objective.

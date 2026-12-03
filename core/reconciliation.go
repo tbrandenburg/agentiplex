@@ -16,7 +16,8 @@ func (b *Bus) AbandonTask(ctx context.Context,id,taskID string,remoteStopped boo
 	if ctx.Err()!=nil{return Delivery{},ctx.Err()}
 	d,err:=b.rawDelivery(id);if err!=nil{return Delivery{},err}
 	if b.inflight[id]{return Delivery{},fmt.Errorf("%w: delivery currently being observed; retry after the current operation",ErrConflict)}
-	if d.State!="accepted"||d.Kind=="broadcast"||string(d.TaskID)!=taskID{return Delivery{},fmt.Errorf("%w: expected accepted downstream task",ErrConflict)}
+	if (d.State!="accepted"&&d.State!="suspended")||d.Kind=="broadcast"||string(d.TaskID)!=taskID{return Delivery{},fmt.Errorf("%w: expected accepted or suspended downstream task",ErrConflict)}
+	d.PendingReply=nil
 	if err=b.save(&d,"uncertain","operator abandoned monitoring after confirming remote stopped; outcome unknown; no automatic replay");err!=nil{return Delivery{},err}
 	// The next broker redelivery sees the terminal record and acknowledges it.
 	b.emit("delivery.abandoned",id,d.State,d.Caller)
