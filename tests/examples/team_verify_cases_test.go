@@ -22,6 +22,8 @@ func TestTeamEvidence(t *testing.T) {
 	deliveries:=[]teamDelivery{root,developer,quality,tester}
 	if err:=verifyTeamEvidence(root,deliveries,state,objective,7,"integration");err!=nil { t.Fatal(err) }
 	if err:=verifyTeamEvidence(root,deliveries[:3],state[:4],objective,7,"defect");err!=nil { t.Fatal(err) }
+	withoutDeveloper:=append(append([]teamState(nil),state[:2]...),state[3:]...)
+	if err:=verifyTeamEvidence(root,deliveries,withoutDeveloper,objective,7,"defect");err==nil || err.Error()!="missing required repository notes: developer (completed workers: developer,quality,tester; observed notes: pm,quality,tester)" { t.Fatalf("expected exact missing-note diagnostic, got %v",err) }
 	for _,tc:=range []struct{name string; ds []teamDelivery; ss []teamState; scenario string}{
 		{"missing implementer",[]teamDelivery{root,quality,tester},state,"defect"},
 		{"missing review",[]teamDelivery{root,developer},state,"defect"},
