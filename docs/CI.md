@@ -77,3 +77,10 @@ log tail, and any recognized gateway retirement diagnostic. A generic ACP
 JSON-RPC error code (such as -32603) does not identify a provider quota failure.
 Inspect the durable deliveries before any retry: the observer never cancels,
 replays or restarts accepted work. CI reruns use fresh disposable state.
+
+For synthetic repository docs/defect failures, the CI observer temporarily
+forwards loopback MCP through a test-only HTTP boundary and records only
+allowlisted note topic/attempt/outcome counters. It does not publish notes,
+modify tool responses, record arguments or reasoning, or infer actor identity
+from a topic. This diagnostic separates absent calls from observed tool errors;
+acceptance still requires the original durable notes and workspace checks.

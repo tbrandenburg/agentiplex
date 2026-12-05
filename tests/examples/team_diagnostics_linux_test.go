@@ -103,6 +103,7 @@ type teamFailureReport struct {
 	Deliveries []diagnosticDelivery
 	Events []core.Event
 	Notes []diagnosticNote
+	NoteCalls map[string]int `json:",omitempty"` // bounded topic/outcome counters, not actor identity
 	CollectionErrors []string
 }
 
@@ -117,7 +118,7 @@ func gatewayFailure(logTail string) string {
 }
 
 func (l *liveTeam) collectFailure(namespace,scenario string) teamFailureReport {
-	r:=teamFailureReport{Scenario:scenario,Model:*liveModel,CapturedAt:time.Now().UTC()}
+	r:=teamFailureReport{Scenario:scenario,Model:*liveModel,CapturedAt:time.Now().UTC(),NoteCalls:l.noteTrace.snapshot()}
 	// Keep diagnostic collection bounded even if the daemon disappeared.
 	ctx,cancel:=context.WithTimeout(context.Background(),15*time.Second)
 	defer cancel()
@@ -190,6 +191,7 @@ func (l *liveTeam) collectFailure(namespace,scenario string) teamFailureReport {
 func (l *liveTeam) reportFailure(namespace,scenario string) {
 	if !l.t.Failed() { return }
 	report:=l.collectFailure(namespace,scenario)
+	if report.NoteCalls!=nil { l.t.Logf("Observed MCP note-call counters (topic, not authenticated caller): %v",report.NoteCalls) }
 	for _,d:=range report.Deliveries {
 		if d.State!="completed" {
 			l.t.Logf("Failure detail: target=%s id=%s state=%s kind=%s caller=%q contract_round=%t task=%s attempts=%d polls=%d pollFailures=%d detail=%q downstream=%q message=%q",

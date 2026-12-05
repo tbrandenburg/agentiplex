@@ -50,6 +50,7 @@ type liveTeam struct {
 	client *http.Client
 	daemon *liveProcess
 	processes []*liveProcess
+	noteTrace *noteTrace
 }
 
 func newLiveRun(t *testing.T, example string) *liveTeam {
@@ -330,8 +331,26 @@ func (l *liveTeam) awaitEvidence(id,namespace,objective string,revision uint64,s
 func (l *liveTeam) repository(scenario,prompt string,seconds int) {
 	defer l.reportFailure("repository",scenario)
 	ws:=filepath.Join(l.run,"workspace")
-	writeTeamFile(l.t,filepath.Join(ws,"opencode.json"),string(l.read("opencode.json")))
-	l.configureModel(filepath.Join(ws,"opencode.json"))
+	config:=filepath.Join(ws,"opencode.json")
+	writeTeamFile(l.t,config,string(l.read("opencode.json")))
+	l.configureModel(config)
+	// Instrument only the disposable failing ordinary scenarios. No change
+	// to production MCP, gateway activity payloads, or contract acceptance.
+	if *liveDiagnosticsDir!="" && (scenario=="docs" || scenario=="defect") {
+		upstream,err:=url.Parse(l.api);if err!=nil { l.t.Fatal(err) }
+		proxy,trace:=startNoteTrace(upstream)
+		l.t.Cleanup(proxy.Close)
+		l.noteTrace=trace
+		raw,err:=os.ReadFile(config);if err!=nil { l.t.Fatal(err) }
+		var native map[string]any
+		if err=json.Unmarshal(raw,&native);err!=nil { l.t.Fatal(err) }
+		mcp,ok:=native["mcp"].(map[string]any);if !ok { l.t.Fatal("missing MCP configuration") }
+		servers,ok:=mcp["servers"].(map[string]any);if !ok { l.t.Fatal("missing MCP servers") }
+		server,ok:=servers["agentiplex"].(map[string]any);if !ok { l.t.Fatal("missing Agentiplex MCP server") }
+		server["url"]=proxy.URL+"/mcp"
+		raw,err=json.MarshalIndent(native,"","  ");if err!=nil { l.t.Fatal(err) }
+		writeTeamFile(l.t,config,string(raw)+"\n")
+	}
 	base:=initTeamFixture(l.t,ws)
 	// Explicit native-role startup opens an ACP session before readiness.
 	// MCP must exist first; then register the five live endpoints.
