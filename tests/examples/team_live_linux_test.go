@@ -218,14 +218,26 @@ func (l *liveTeam) startDaemon() {
 
 func (l *liveTeam) configureModel(path string) {
 	l.t.Helper()
-	if *liveModel=="" { return }
-	provider,model,ok:=strings.Cut(*liveModel,"/")
-	if !ok || provider=="" || model=="" { l.t.Fatal("model must be provider/model") }
+	selectedPath:=os.Getenv("AGENTIPLEX_LIVE_ACP_MODEL_CONFIG")
+	if selectedPath=="" && *liveModel=="" { return }
+	if selectedPath!="" && *liveModel!="" { l.t.Fatal("cannot combine selected model configuration and -model") }
 	raw,err:=os.ReadFile(path)
 	if err!=nil { l.t.Fatal(err) }
 	var cfg map[string]any
 	if err=json.Unmarshal(raw,&cfg); err!=nil { l.t.Fatal(err) }
-	cfg["model"]=map[string]string{"providerID":provider,"model":model}
+	if selectedPath!="" {
+		selectedRaw,err:=os.ReadFile(selectedPath)
+		if err!=nil { l.t.Fatal(err) }
+		var selected struct { Model, Providers json.RawMessage }
+		if err=json.Unmarshal(selectedRaw,&selected);err!=nil||len(selected.Model)==0||string(selected.Model)=="null" { l.t.Fatal("invalid selected model configuration",err) }
+		cfg["model"]=selected.Model
+		if len(selected.Providers)>0 { cfg["providers"]=selected.Providers }
+		l.t.Logf("Selected native model: %s",selected.Model)
+	} else {
+		provider,model,ok:=strings.Cut(*liveModel,"/")
+		if !ok || provider=="" || model=="" { l.t.Fatal("model must be provider/model") }
+		cfg["model"]=map[string]string{"providerID":provider,"model":model}
+	}
 	raw,err=json.MarshalIndent(cfg,"","  ")
 	if err!=nil { l.t.Fatal(err) }
 	writeTeamFile(l.t,path,string(raw)+"\n")

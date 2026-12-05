@@ -4,6 +4,7 @@ on:
     paths:
       - 'examples/repository-team/**'
       - 'tests/examples/**'
+      - 'tests/mixedactor/**'
       - 'Makefile'
       - 'go.mod'
       - 'go.sum'
@@ -44,22 +45,29 @@ jobs:
           test "$(opencode-a2a-lite --version)" = '0.10.6'
           test "$(bun --version)" = "1.4.4"
           make dashboard-assets
+      - name: Select free inference before admitting work
+        id: provider
+        run: bash tests/mixedactor/free-provider.sh select
       - name: Five real agents on synthetic repository (no credentials)
         env:
           OBJECTIVE: ${{ matrix.objective }}
+          FREE_PROVIDER: ${{ steps.provider.outputs.provider }}
         shell: bash
         run: |
           home=$(mktemp -d)
           diagnostics="$RUNNER_TEMP/repository-team-diagnostics"
           mkdir -m 700 "$diagnostics"
           trap 'rm -rf "$home"' EXIT
+          config="$home/model.json"
+          printf '{}\n' | bash tests/mixedactor/free-provider.sh configure "$FREE_PROVIDER" /dev/stdin > "$config"
           # Integration includes candidate review, integration and a second verification round.
           # Allow the live agents additional observation time, within the existing job budget.
           seconds=1200
           if [[ "$OBJECTIVE" == integration ]]; then seconds=1800; fi
           env -i PATH="$PATH" HOME="$home" LANG=C.UTF-8 USER="$(id -un)" \
             GOMODCACHE="$(go env GOMODCACHE)" GOCACHE="$(go env GOCACHE)" \
-            go test -count=1 -v -timeout 45m ./tests/examples -run '^TestLiveTeam$' -args -live "$OBJECTIVE" -seconds "$seconds" -model opencode/big-pickle -diagnostics-dir "$diagnostics"
+            AGENTIPLEX_LIVE_ACP_MODEL_CONFIG="$config" \
+            go test -count=1 -v -timeout 45m ./tests/examples -run '^TestLiveTeam$' -args -live "$OBJECTIVE" -seconds "$seconds" -diagnostics-dir "$diagnostics"
       - name: Retain synthetic failure diagnostics
         if: failure()
         uses: actions/upload-artifact@v4

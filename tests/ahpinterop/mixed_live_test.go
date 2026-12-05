@@ -29,30 +29,25 @@ On "mixed: review proposal", use your native mcp tool with server agentiplex.
 // Each probe owns a fresh session with no MCP access. A successful probe
 // selects exactly the configuration used by the developer, not a fallback
 // inside a live collaboration turn.
-func isolatedACPProbe(t *testing.T, provider, model string) bool {
+func selectACPProvider(t *testing.T) string {
 	t.Helper()
-	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
+	ctx,cancel:=context.WithTimeout(context.Background(),6*time.Minute)
 	defer cancel()
-	args := []string{"--probe-acp", "--probe-provider", provider}
-	if provider == "kilo" { args = append(args, "--live-model", model) }
-	cmd := exec.CommandContext(ctx, os.Getenv("AHPD_TEST_RECEIVER"), args...)
-	cmd.Env = []string{"PATH="+os.Getenv("PATH"), "LANG=C.UTF-8"}
-	out, err := cmd.Output()
-	if err != nil {
+	cmd:=exec.CommandContext(ctx,"bash","../mixedactor/free-provider.sh","select",os.Getenv("AHPD_TEST_RECEIVER"),kiloModel(t))
+	cmd.Env=[]string{"PATH="+os.Getenv("PATH"),"LANG=C.UTF-8"}
+	out,err:=cmd.Output()
+	if err!=nil {
 		var exit *exec.ExitError
-		if errors.As(err, &exit) && exit.ExitCode() == 75 &&
-			strings.TrimSpace(string(out)) == provider+" initial isolated ACP probe provider.free-limit or provider.rate-limit" {
-			t.Logf("%s isolated native ACP probe confirmed quota/rate limit", provider)
-			return false
+		if errors.As(err,&exit) && exit.ExitCode()==75 {
+			t.Skip("Live mixed collaboration NOT VERIFIED: confirmed initial isolated OpenCode and Kilo quota/rate limits; no team activation")
 		}
-		// The probe emits only bounded adapter diagnostic categories.
 		var stderr string
-		if errors.As(err, &exit) { stderr = strings.TrimSpace(string(exit.Stderr)) }
-		t.Fatalf("isolated native ACP %s probe failed: %v (%.500s)", provider, err, stderr)
+		if errors.As(err,&exit) { stderr=strings.TrimSpace(string(exit.Stderr)) }
+		t.Fatalf("isolated ACP provider selection failed: %v (%.500s)",err,stderr)
 	}
-	if strings.TrimSpace(string(out)) != provider+" isolated native ACP probe passed" { t.Fatal("missing exact ACP availability evidence") }
-	t.Logf("%s isolated native ACP probe passed", provider)
-	return true
+	provider:=strings.TrimSpace(string(out))
+	if provider!="opencode" && provider!="kilo" { t.Fatal("missing selected ACP provider") }
+	return provider
 }
 
 func TestMixedProtocolLive(t *testing.T) {
@@ -60,13 +55,7 @@ func TestMixedProtocolLive(t *testing.T) {
 	// The architect and reviewer always need Kilo. Test its tool round
 	// trip once before allocating a team or invoking either ACP probe.
 	kiloProbe(t)
-	provider := "opencode"
-	if !isolatedACPProbe(t, provider, "") {
-		provider = "kilo"
-		if !isolatedACPProbe(t, provider, kiloModel(t)) {
-			t.Skip("Live mixed collaboration NOT VERIFIED: confirmed initial isolated OpenCode and Kilo quota/rate limits; no team activation")
-		}
-	}
+	provider := selectACPProvider(t)
 	t.Logf("selected ACP developer provider=%s; fixed for entire mixed run", provider)
 	runFoundation(t, "mixed-live", provider)
 	t.Logf("PASS: real Kilo architect and reviewer, real native OpenCode developer provider=%s; one initial activation, three authenticated MCP handovers", provider)
