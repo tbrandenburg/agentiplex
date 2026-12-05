@@ -88,7 +88,7 @@ func startNoteTrace(upstream *url.URL) (*httptest.Server,*noteTrace) {
 				}
 				if call.Method=="tools/call" {
 					switch call.Params.Name {
-					case "get_state","read_notes","list_state","put_state":
+					case "get_state","read_notes","list_state","put_state","ask","get_delivery","discover_agents":
 						trace.add("tool-"+call.Params.Name,"attempt")
 					}
 				}
