@@ -108,7 +108,7 @@ type teamFailureReport struct {
 
 // Extract only the fixed gateway-authored retirement diagnostic. A numeric
 // JSON-RPC code alone is not evidence of provider quota or any other cause.
-var gatewayFailurePattern=regexp.MustCompile(`(?m)^Gateway retiring: (ACP prompt failed: (?:unknown|rpc_error(?: \\(code -[0-9]{5}\\))?)|ACP prompt timed out|ACP bridge unavailable); interrupted work may have side effects\\.`)
+var gatewayFailurePattern=regexp.MustCompile(`(?m)^Gateway retiring: (ACP prompt failed: (?:unknown|rpc_error(?: \(code -[0-9]{5}(?:, (?:provider\.(?:auth|rate-limit|free-limit|quota|transport|internal|invalid-output|invalid-request|unsupported-operation|unknown|timeout|no-route)|permission\.rejected|tool\.execution|ServerUnavailable|CatalogNotReady|unknown))?\))?)|ACP (?:prompt timed out|bridge unavailable|process exited|connection closed|session creation failed|session resume failed|session load failed)); interrupted work may have side effects\.`)
 
 func gatewayFailure(logTail string) string {
 	m:=gatewayFailurePattern.FindStringSubmatch(logTail)
@@ -236,6 +236,9 @@ func TestGatewayFailureDiagnostic(t *testing.T) {
 	for _,tc:=range []struct{log,want string}{
 		{"Gateway retiring: ACP prompt failed: rpc_error (code -32603); interrupted work may have side effects. Inspect OpenCode and restart the gateway.","ACP prompt failed: rpc_error (code -32603)"},
 		{"Gateway retiring: ACP prompt timed out; interrupted work may have side effects.","ACP prompt timed out"},
+		{"Gateway retiring: ACP prompt failed: rpc_error (code -32603, provider.rate-limit); interrupted work may have side effects.","ACP prompt failed: rpc_error (code -32603, provider.rate-limit)"},
+		{"Gateway retiring: ACP prompt failed: rpc_error (code -32603, provider.secret); interrupted work may have side effects.",""},
+		{"Gateway retiring: ACP process exited; interrupted work may have side effects.","ACP process exited"},
 		{"Gateway retiring: ACP prompt failed: unknown; interrupted work may have side effects.","ACP prompt failed: unknown"},
 		{"Gateway retiring: ACP prompt failed: rpc_error (code -32603) secret; interrupted work may have side effects.",""},
 		{"raw provider message: rate limit; secret",""},
