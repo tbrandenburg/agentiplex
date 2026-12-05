@@ -47,11 +47,21 @@ auth_config() {
   printf 'header = "Authorization: Bearer %s"\n' "$(cat "$1")" > "$2"
 }
 wait_http() {
+  local stage="$1" pidfile="$2" code rc
+  shift 2
   for ((i=0;i<100;i++)); do
-    if curl -fsS --max-time 5 "$@" >/dev/null 2>&1; then return; fi
+    if [[ -n "$pidfile" ]] && ! kill -0 "$(cat "$pidfile")" 2>/dev/null; then
+      echo "$stage process exited before readiness" >&2
+      if [[ "$stage" == "Local daemon" ]]; then cat "$root/daemon.log" >&2; fi
+      return 1
+    fi
+    rc=0
+    code=$(curl -fsS --max-time 5 -o /dev/null -w '%{http_code}' "$@" 2>/dev/null) || rc=$?
+    if [[ "$rc" == 0 ]]; then echo "$stage ready"; return; fi
     sleep 2
   done
-  echo "Endpoint readiness failed" >&2
+  echo "$stage readiness failed (curl $rc, HTTP $code)" >&2
+  if [[ "$stage" == "Local daemon" ]]; then cat "$root/daemon.log" >&2; fi
   return 1
 }
 case "$1" in
@@ -79,7 +89,7 @@ case "$1" in
     openssl req -x509 -newkey rsa:2048 -nodes -sha256 -days 1 -subj /CN=localhost \
       -addext subjectAltName=DNS:localhost,IP:127.0.0.1 -addext basicConstraints=critical,CA:TRUE \
       -keyout "$root/server.key" -out "$root/server.crt" 2>/dev/null
-    tunnel --url https://127.0.0.1:8080 --origin-ca-pool "$root/server.crt" --origin-server-name localhost --http-host-header localhost:8080
+    tunnel --url https://127.0.0.1:19080 --origin-ca-pool "$root/server.crt" --origin-server-name localhost --http-host-header localhost:19080
     cp "$root/url" "$root/offer/url"
     ;;
   agent-prepare)
@@ -100,12 +110,12 @@ case "$1" in
     ;;
   hub-run)
     export PATH="$repo/bin:$PATH"
-    export AGENTIPLEX_SERVER=https://127.0.0.1:8080
+    export AGENTIPLEX_SERVER=https://127.0.0.1:19080
     export AGENTIPLEX_CA_FILE="$root/server.crt"
     export AGENTIPLEX_TOKEN_FILE="$root/operator.token"
     openssl rand -hex 32 > "$AGENTIPLEX_TOKEN_FILE"
     jq -n --arg r "$root" --arg url "$(read_url "$root/url")" '{
-      server:{listen:"127.0.0.1:8080",public_url:$url,tls_cert_file:($r+"/server.crt"),tls_key_file:($r+"/server.key")},
+      server:{listen:"127.0.0.1:19080",public_url:$url,tls_cert_file:($r+"/server.crt"),tls_key_file:($r+"/server.key")},
       broker:{mode:"embedded",storage:($r+"/data")},
       registry:{namespace:"distributedlab",health_interval:"0s"},
       delivery:{timeout:"20s",retry_delay:"1s",task_poll_interval:"1s",allowed_origins:[],token_files:{}},
@@ -130,10 +140,11 @@ case "$1" in
     done
     agentiplexd --config "$root/config.json" > "$root/daemon.log" 2>&1 &
     echo "$!" > "$root/daemon.pid"
-    wait_http --cacert "$AGENTIPLEX_CA_FILE" "$AGENTIPLEX_SERVER/readyz"
+    wait_http "Local daemon" "$root/daemon.pid" --cacert "$AGENTIPLEX_CA_FILE" "$AGENTIPLEX_SERVER/readyz"
+    wait_http "Daemon through tunnel" "$root/tunnel.pid" "$(read_url "$root/url")/readyz"
     for role in "${roles[@]}"; do
       url=$(read_url "$root/$role/url")
-      wait_http --config "$root/$role/auth.curl" "$url/.well-known/agent-card.json"
+      wait_http "Remote $role card" "" --config "$root/$role/auth.curl" "$url/.well-known/agent-card.json"
       [[ "$(curl -sS --max-time 10 -o /dev/null -w '%{http_code}' "$url/.well-known/agent-card.json")" == 401 ]]
       agentiplex register "$role" "$url"
     done
@@ -144,7 +155,7 @@ case "$1" in
     role="$2"
     provider="$3"
     hub=$(read_url "$root/offer/url")
-    wait_http "$hub/readyz"
+    wait_http "Remote daemon" "" "$hub/readyz"
     auth_config "$root/mcp.token" "$root/mcp.curl"
     [[ "$(curl -sS --max-time 10 -o /dev/null -w '%{http_code}' -X POST "$hub/mcp")" == 401 ]]
     curl -fsS --max-time 20 --config "$root/mcp.curl" \
@@ -167,7 +178,7 @@ case "$1" in
     env -i PATH="$PATH" HOME="$root/home" LANG=C.UTF-8 \
       opencode-a2a-lite --name "$role" --port 8001 --workspace "$root/workspace" --system-prompt-file "$root/role.md" --policy-file "$root/policy.json" --no-env > "$root/gateway.log" 2>&1 &
     echo "$!" > "$root/gateway.pid"
-    wait_http http://127.0.0.1:8001/.well-known/agent-card.json
+    wait_http "Local $role gateway" "$root/gateway.pid" http://127.0.0.1:8001/.well-known/agent-card.json
     echo "$role gateway ready on independent runner."
     # Completion marker is a result, not a work handover. No credentials in it.
     for ((i=0;i<300;i++)); do
