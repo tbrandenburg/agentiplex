@@ -20,6 +20,15 @@ Use `Examples / Live / <scenario>` for example workflows. Deterministic regressi
 
 `make contract-check` exercises native until-done lifecycle tests with the real embedded broker and deterministic A2A agents, independent of model availability.
 
+Before admitting quickstart or distributed-discussion work, CI uses the same
+isolated native ACP probe: prefer OpenCode `big-pickle`, try anonymous Kilo
+`nvidia/nemotron-3.5-super-vl:free` only after a structured quota or rate-limit
+result. If neither eligible probe succeeds, the run fails as NOT VERIFIED
+before starting the team. The selected provider stays fixed for the entire
+run; later runtime or acceptance failures are not retried or skipped. The
+quickstart executes the original README commands with the selected model
+in its disposable workspace; the committed configuration remains OpenCode.
+
 The three-agent quickstart also runs the documented until-done command with the same three agents, checks a recorded incomplete checkpoint and distinct revised review evidence, then checks explicit resolution. No inactivity nudge or orchestration script is required.
 
 The repository engineering team live matrix includes `contract`. It executes the README's actual approval and native send commands with five native-role agents, observes the first failed-verification checkpoint, guards the approved checklist and objective in the test observer, requires distinct owner evidence and multiple completed PM activations without inactivity nudging, then independently verifies the actual patch. The executable workers have no MCP exceptions; the read-only coordinator delegates with blocking ask only. A second invocation must not schedule more work after closure. It uses synthetic inputs and the same credential-free runtime as the other live examples; it is not deterministic and provider availability can affect the outcome.

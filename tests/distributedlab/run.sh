@@ -8,7 +8,6 @@ repo="$(cd "$(dirname "$0")/../.." && pwd)"
 example="$repo/examples/discussion-team"
 attempt="$GITHUB_RUN_ATTEMPT"
 roles=(lead expert critic)
-kilo_model=nvidia/nemotron-3.5-super-vl:free
 
 download() {
   local name="$1" dir="$2"
@@ -66,21 +65,7 @@ wait_http() {
 }
 case "$1" in
   provider)
-    go build -mod=readonly -o "$root/probe" ./tests/mixedactor
-    provider=opencode
-    code=0
-    env -i PATH="$PATH" LANG=C.UTF-8 "$root/probe" --probe-acp --probe-provider opencode || code=$?
-    if [[ "$code" == 75 ]]; then
-      provider=kilo
-      code=0
-      env -i PATH="$PATH" LANG=C.UTF-8 "$root/probe" --probe-acp --probe-provider kilo --live-model "$kilo_model" || code=$?
-    fi
-    if [[ "$code" != 0 ]]; then
-      echo "Free inference NOT VERIFIED (probe exit $code); no team activated" >&2
-      exit 1
-    fi
-    echo "provider=$provider" >> "$GITHUB_OUTPUT"
-    echo "Selected free provider: $provider"
+    bash "$repo/tests/mixedactor/free-provider.sh" select
     ;;
   hub-prepare)
     mkdir "$root/offer"
@@ -170,13 +155,12 @@ case "$1" in
     policy=reader
     [[ "$role" != lead ]] || policy=coordinator
     cp "$example/policies/$policy.json" "$root/policy.json"
-    jq --arg hub "$hub" --arg token "$root/mcp.token" --arg provider "$provider" --arg model "$kilo_model" '
-      .mcp.servers.agentiplex.url=($hub+"/mcp") |
-      .mcp.servers.agentiplex.oauth=false |
-      .mcp.servers.agentiplex.headers={"Authorization":("Bearer {file:"+$token+"}")} |
-      if $provider=="kilo" then .model="kilo/nemotron" |
-        .providers.kilo={package:"@opencode/ai/providers/openai-compatible",settings:{baseURL:"https://ai-gateway.kilo.ai/api/v1"},models:{nemotron:{modelID:$model}}}
-      else . end' "$example/workspace/opencode.json" > "$root/workspace/opencode.json"
+    bash "$repo/tests/mixedactor/free-provider.sh" configure "$provider" "$example/workspace/opencode.json" |
+      jq --arg hub "$hub" --arg token "$root/mcp.token" '
+        .mcp.servers.agentiplex.url=($hub+"/mcp") |
+        .mcp.servers.agentiplex.oauth=false |
+        .mcp.servers.agentiplex.headers={"Authorization":("Bearer {file:"+$token+"}")}
+      ' > "$root/workspace/opencode.json"
     env -i PATH="$PATH" HOME="$root/home" LANG=C.UTF-8 \
       opencode-a2a-lite --name "$role" --port 8001 --workspace "$root/workspace" --system-prompt-file "$root/role.md" --policy-file "$root/policy.json" --no-env > "$root/gateway.log" 2>&1 &
     echo "$!" > "$root/gateway.pid"
