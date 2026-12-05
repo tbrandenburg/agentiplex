@@ -37,6 +37,38 @@ allowed when they reduce complexity.
 - Design for day-long durability (`docs/ARCH.md` section 5.5): the durable record is the source of truth, connections are disposable views, waits are re-attachable and event-driven, and no accepted work has a server-imposed wall-clock limit. Do not add timeout env vars or caps for waiting; prefer re-attach by stable, explicit request ID. A new wait or notification must survive a connection drop and a daemon restart, including an unclean one (SIGKILL, host crash): restarting the middleware must continue the team where it stopped, and acknowledged writes must be fsynced.
 - Keep docs in `docs/` current; link them from the README instead of expanding it.
 
+## Disposable release experiments
+
+For exploratory middleware validation (including ChatGPT sessions with a GitHub
+connector and a local execution sandbox), prefer released binaries over rebuilding
+Go or adding CI workflows.
+
+- Identify the release tag and matching commit. Use its release archive, or find
+  the matching successful release workflow's `release-artifacts` artifact (not an
+  unrelated PR's dry run). The GitHub connector can download the workflow artifact
+  as a file in the sandbox even when direct GitHub downloads are unavailable.
+- Check the actual mounted file path, OS/architecture and free disk space. Extract
+  the matching archive and `SHA256SUMS` into a temporary directory, verify the
+  archive checksum, unpack it and run both binaries with `--version`. Read the
+  packaged `config.example.yaml` and CLI help for the selected release.
+- Use isolated temporary storage, loopback ports and the embedded broker.
+  Small disposable Python standard-library A2A fixtures are sufficient for
+  deterministic messaging, concurrency and failure-injection experiments.
+  Use real inference separately when testing agent reasoning.
+- Check actual delivery/state records and endpoint invocation counts; distinguish
+  fixture behavior, source inspection, CI results and local execution. Report
+  only observed results, test bounds, release version and blockers. Do not claim
+  runtime verification without execution output. Shut down processes and remove
+  temporary test storage, including on failure.
+- Keep exploratory scripts outside the repository. Use a throwaway GitHub Actions
+  workflow only if local execution is blocked; add focused permanent regression
+  tests only for established guarantees. For documentation-only changes, review
+  the diff; report if `make check` could not be run locally and rely on normal CI
+  for repository checks.
+
+For runtime collaboration guidance, see
+[`docs/COLLABORATION.md` — Recoverable collaboration](docs/COLLABORATION.md#recoverable-collaboration).
+
 ## Inference for testing
 The owner allows inference (real model calls) for testing and validation, including the real-agent examples. Do not ask for permission before using it; keep runs bounded and report what was run.
 
