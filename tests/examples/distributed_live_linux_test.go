@@ -41,5 +41,5 @@ func TestDistributedDiscussionActors(t *testing.T) {
 	}
 	l.client = &http.Client{Timeout: 5 * time.Second, Transport: acpOperatorTransport{base: &http.Transport{Proxy: nil, TLSClientConfig: &tls.Config{RootCAs: roots, MinVersion: tls.VersionTLS12}}, token: strings.TrimSpace(string(token))}}
 	l.env = append(l.env, "AGENTIPLEX_SERVER="+l.api, "AGENTIPLEX_CA_FILE="+ca, "AGENTIPLEX_TOKEN_FILE="+tokenFile)
-	runDiscussionActors(l, l.example, true)
+	runDiscussionActors(l, l.example, "a2a")
 }

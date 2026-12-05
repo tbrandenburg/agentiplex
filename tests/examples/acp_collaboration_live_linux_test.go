@@ -144,7 +144,7 @@ func runNativeACPActors(t *testing.T,scripted bool){
 	for i,v:=range l.env{if strings.HasPrefix(v,"PATH="){l.env[i]="PATH="+l.run+":"+strings.TrimPrefix(v,"PATH=")}}
 	l.env=append(l.env,"AGENTIPLEX_SERVER="+l.api,"AGENTIPLEX_TOKEN_FILE="+filepath.Join(secrets,"operator"),"AGENTIPLEX_CA_FILE="+cert)
 	if scripted{verifyACPIdentityChain(l);return}
-	runDiscussionActors(l,workspace,true)
+	runDiscussionActors(l,workspace,"acp")
 }
 
 
