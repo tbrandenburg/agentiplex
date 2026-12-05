@@ -59,6 +59,40 @@ func startNoteTrace(upstream *url.URL) (*httptest.Server,*noteTrace) {
 					Arguments struct { Namespace,Topic string }
 				}
 			}
+			if err==nil && len(raw)<=512<<10 && json.Unmarshal(raw,&call)==nil {
+				if call.Method=="tools/list" {
+					trace.add("discovery","attempt")
+					proxy.ModifyResponse=func(resp *http.Response)error{
+						if resp.StatusCode!=http.StatusOK {
+							trace.add("discovery","http-error");return nil
+						}
+						if !strings.HasPrefix(resp.Header.Get("Content-Type"),"application/json") {
+							trace.add("discovery","unclassified-response");return nil
+						}
+						raw,body,err:=tracePrefix(resp.Body,(256<<10)+1)
+						resp.Body=body
+						var reply struct {
+							Result *struct { Tools []struct { Name string } }
+						}
+						if err!=nil || len(raw)>256<<10 || json.Unmarshal(raw,&reply)!=nil || reply.Result==nil {
+							trace.add("discovery","unclassified-response");return nil
+						}
+						trace.add("discovery","success")
+						found:=false
+						for _,tool:=range reply.Result.Tools {
+							if tool.Name=="note" { found=true }
+						}
+						if found { trace.add("discovery","note-advertised") } else { trace.add("discovery","note-absent") }
+						return nil
+					}
+				}
+				if call.Method=="tools/call" {
+					switch call.Params.Name {
+					case "get_state","read_notes","list_state","put_state":
+						trace.add("tool-"+call.Params.Name,"attempt")
+					}
+				}
+			}
 			if err==nil && len(raw)<=512<<10 && json.Unmarshal(raw,&call)==nil && call.Method=="tools/call" && call.Params.Name=="note" {
 				topic:="other"
 				if call.Params.Arguments.Namespace=="repository" {
