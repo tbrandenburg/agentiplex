@@ -7,27 +7,16 @@ permissions:
   contents: read
   actions: read
 jobs:
-  setup:
-    runs-on: ubuntu-latest
-    timeout-minutes: 2
-    outputs:
-      token: ${{ steps.key.outputs.token }}
-    steps:
-      - id: key
-        run: echo "token=$(openssl rand -hex 32)" >> "$GITHUB_OUTPUT"
   agent:
-    needs: setup
     runs-on: ubuntu-latest
     timeout-minutes: 6
     env:
-      TOKEN: ${{ needs.setup.outputs.token }}
+      TOKEN: disposable-public-test-${{ github.run_id }}
     steps:
-      - name: Start authenticated deterministic A2A fixture and HTTPS tunnel
+      - name: Start deterministic A2A fixture and HTTPS tunnel (public test token)
         shell: bash
         run: |
           set -eu
-          test "${#TOKEN}" -eq 64
-          echo "::add-mask::$TOKEN"
           curl -fsSL --retry 2 -o cloudflared https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64
           chmod +x cloudflared
           ./cloudflared tunnel --no-autoupdate --protocol http2 --url http://127.0.0.1:8765 > tunnel.log 2>&1 &
@@ -99,23 +88,20 @@ jobs:
           cat fixture.log
           exit 1
   caller:
-    needs: setup
     runs-on: ubuntu-latest
     timeout-minutes: 6
     env:
-      TOKEN: ${{ needs.setup.outputs.token }}
+      TOKEN: disposable-public-test-${{ github.run_id }}
       GH_TOKEN: ${{ github.token }}
     steps:
       - name: Run released Agentiplex against remote A2A fixture
         shell: bash
         run: |
           set -eu
-          test "${#TOKEN}" -eq 64
-          echo "::add-mask::$TOKEN"
           archive=agentiplex-v0.2.2-linux-amd64.tar.gz
           curl -fsSL --retry 2 -O "https://github.com/$GITHUB_REPOSITORY/releases/download/v0.2.2/$archive"
           curl -fsSL --retry 2 -O "https://github.com/$GITHUB_REPOSITORY/releases/download/v0.2.2/SHA256SUMS"
-          grep " $archive\$" SHA256SUMS | sha256sum --check
+          awk -v name="$archive" '{file=$2; sub(/^\*/, "", file); sub(/^\.\//, "", file); if (file == name) print $1 "  " name}' SHA256SUMS | sha256sum --check
           tar xzf "$archive"
           daemon=$(find . -type f -name agentiplexd -print -quit)
           test -n "$daemon"
