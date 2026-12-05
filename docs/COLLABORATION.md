@@ -29,6 +29,29 @@ agentiplex events --follow --after 12 --kind delivery.state
 
 Groups/pools set is an upsert. Members must already be registered. The CLI automatically generates a fresh random idempotency key for each new send, broadcast or dispatch (including until-done) and prints it to stderr before admission. REST and MCP still require a nonempty key. A new CLI invocation without an explicit key is new work, even with identical text. To retry the same intended submission after an ambiguous response, use the printed key with `--idempotency-key KEY` and identical arguments, within the retention window (7 days after completion by default). Repeating the same key and payload returns the same receipt; conflicting payloads are rejected. Keys are scoped to the caller and operation. Never blindly replay uncertain work.
 
+## Recoverable collaboration
+
+Treat persistent shared state as the source of truth and messages as activation
+signals. For overlapping objectives, keep independent state namespaces and use
+revision-checked updates to avoid overwriting concurrent progress.
+
+- On activation, reconcile relevant unfinished work against current state.
+- Persist progress before notifying peers; checkmarks represent verified outcomes,
+  not merely completed deliveries.
+- Use stable idempotency keys, the same caller and identical payloads for retries
+  of the same logical handover, within the delivery retention window.
+- Recover missing handovers on subsequent reconciliation. Never blindly replay
+  uncertain executions or bypass a retained capacity reservation.
+
+State updates and message submissions are independent operations: a crash between
+them can leave a notification missing. Applications requiring autonomous recovery
+must arrange subsequent reconciliation, for example through a standing coordinator
+or a reconnecting state watcher (`GET /api/v1/state-watch/{namespace}`). The watcher
+returns a current snapshot followed by live changes; reconnecting does not replay
+every historical change. Re-evaluate current state after the snapshot's `ready`
+marker and on relevant changes. Watching alone does not activate an agent.
+Agentiplex does not interpret checklists, contracts or dependencies.
+
 ## Waiting for results
 
 `messages wait ID` waits for a terminal delivery without submitting work. It prints the state, ID and downstream text (or structured result); `--json` returns the full record. For broadcast parents it waits for all admitted children and reports their states and IDs. `send --wait` submits once under its generated or explicitly supplied idempotency key and prints the receipt ID to stderr before blocking. Normal `send` and `messages status` keep their JSON output. Any terminal state other than completed exits nonzero; completed is transport-level success, not an engineering verdict.
