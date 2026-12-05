@@ -85,12 +85,7 @@ jobs:
             bash tests/mixedactor/free-provider.sh configure "$FREE_PROVIDER" /dev/stdin > "$config"
           echo "AGENTIPLEX_LIVE_ACP_MODEL_CONFIG=$config" >> "$GITHUB_ENV"
       - name: Three real ACP sessions in one process
-        run: AGENTIPLEX_LIVE_ACP=1 go test -count=1 -v -timeout 10m ./core -run '^TestOpenCodeACPLive
-      - name: Authenticated native ACP actor-owned contract
-        run: |
-          make dashboard-assets
-          AGENTIPLEX_LIVE_ACP_ACTORS=1 go test -count=1 -v -timeout 18m ./tests/examples -run '^TestLiveACPActors$'
-
+        run: AGENTIPLEX_LIVE_ACP=1 go test -count=1 -v -timeout 10m ./core -run '^TestOpenCodeACPLive$'
       - name: Authenticated native ACP actor-owned contract
         run: |
           make dashboard-assets
