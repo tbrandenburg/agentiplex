@@ -56,18 +56,33 @@ func(b *Bus) sendChild(ctx context.Context,target,text,id,ingressMessageID,paren
 func(b *Bus) publish(ctx context.Context,d *Delivery)error{
 	// Both the durable intent record and a broker publish ACK are required.
 	// Recovery republishes preparing records with the same ID.
-	subject:=b.store.WorkSubject
-	if d.Kind=="dispatch"{subject=b.store.PoolPrefix+d.Target}
+	subject:=b.store.WorkPrefix+d.Target
+    if d.Kind=="dispatch"{
+        subject=b.store.PoolPrefix+d.Target
+    }else if err:=b.ensureMailbox(d.Target);err!=nil{return err}
 	_,err:=b.store.JS.Publish(subject,[]byte(d.ID),nats.MsgId(d.ID),nats.Context(ctx))
 	if err!=nil{return err}
 	return b.save(d,"queued","")
+}
+
+// ensureMailbox requires the admission lock, or startup before workers.
+func (b *Bus) ensureMailbox(id string)error{
+    if b.mailboxConsumers[id]!=nil{return nil}
+    sub,err:=b.store.MailboxConsumer(id);if err!=nil{return err}
+    b.mailboxConsumers[id]=sub
+    return nil
 }
 
 func(b *Bus) recoverPreparing(ctx context.Context)error{
 	ks,err:=keys(b.store.Deliveries);if err!=nil{return err}
 	for _,id:=range ks{
 		d,err:=b.rawDelivery(id);if err!=nil{return err}
-		if d.State=="preparing"{if err=b.publish(ctx,&d);err!=nil{return err}}
+		// Restore consumers before workers start, including terminal records whose
+        // broker acknowledgement might have been interrupted by a crash.
+        if d.Kind==""&&validID.MatchString(d.Target){
+            if err=b.ensureMailbox(d.Target);err!=nil{return err}
+        }
+        if d.State=="preparing"{if err=b.publish(ctx,&d);err!=nil{return err}}
 	}
 	return nil
 }

@@ -13,9 +13,9 @@ import (
 	nc "github.com/nats-io/nats.go"
 )
 
-// Bound outstanding broker deliveries while allowing delayed/accepted work
-// to coexist with work for other available recipients.
-const maxAckPending = 64
+// A pool may have several independent active recipients. A direct mailbox
+// has one outstanding item, including its accepted-task observation.
+const poolAckPending = 64
 
 type Store struct {
 	Conn *nc.Conn
@@ -26,8 +26,8 @@ type Store struct {
 	State nc.KeyValue
 	PoolStream string
 	PoolPrefix string
-	Work *nc.Subscription
-	WorkSubject string
+	WorkStream string
+	WorkPrefix string
 	EventSubject string
 	EventStream string
 	embedded *server.Server
@@ -66,21 +66,34 @@ func Open(mode, brokerURL, storage, namespace string, replicas int, timeout, syn
 	if err != nil { return nil, errors.New("cannot connect to configured NATS broker") }
 	s.JS, err = s.Conn.JetStream(nc.MaxWait(5*time.Second))
 	if err != nil { return nil, err }
-	workStream := namespace + "_MAILBOXES"
+	s.WorkStream = namespace + "_MAILBOXES"
 	s.EventStream = namespace + "_EVENTS"
 	s.PoolStream = namespace + "_POOLS"
 	s.PoolPrefix = namespace + ".pool."
-	s.WorkSubject = namespace + ".mailbox"
+	s.WorkPrefix = namespace + ".mailbox."
 	s.EventSubject = namespace + ".events"
 	for _, cfg := range []*nc.StreamConfig{
-		{Name: workStream, Subjects: []string{s.WorkSubject}, Retention: nc.WorkQueuePolicy, Storage: nc.FileStorage, Replicas: replicas, MaxBytes: 64<<20, MaxMsgs: 10000, MaxMsgSize: 1024, Discard: nc.DiscardNew, Duplicates: 2*time.Minute},
+		{Name: s.WorkStream, Subjects: []string{s.WorkPrefix+">"}, Retention: nc.WorkQueuePolicy, Storage: nc.FileStorage, Replicas: replicas, MaxBytes: 64<<20, MaxMsgs: 10000, MaxMsgSize: 1024, Discard: nc.DiscardNew, Duplicates: 2*time.Minute},
 		{Name: s.PoolStream, Subjects: []string{s.PoolPrefix+">"}, Retention: nc.WorkQueuePolicy, Storage: nc.FileStorage, Replicas: replicas, MaxBytes: 64<<20, MaxMsgs: 10000, MaxMsgSize: 1024, Discard: nc.DiscardNew, Duplicates: 2*time.Minute},
 		{Name: s.EventStream, Subjects: []string{s.EventSubject}, Retention: nc.LimitsPolicy, Storage: nc.FileStorage, Replicas: replicas, MaxMsgs: 10000, MaxBytes: 16<<20, MaxAge: 7*24*time.Hour, Discard: nc.DiscardOld},
 	} {
 		info, e := s.JS.StreamInfo(cfg.Name)
 		if errors.Is(e, nc.ErrStreamNotFound) {
 			_, e = s.JS.AddStream(cfg)
-		} else if e == nil && (info.Config.Storage != nc.FileStorage || info.Config.Replicas != replicas || info.Config.Retention != cfg.Retention || len(info.Config.Subjects) != 1 || info.Config.Subjects[0] != cfg.Subjects[0]) {
+		} else if e == nil && cfg.Name==s.WorkStream && len(info.Config.Subjects)==1 && info.Config.Subjects[0]==strings.TrimSuffix(s.WorkPrefix,".") &&
+            info.Config.Storage==nc.FileStorage && info.Config.Replicas==replicas && info.Config.Retention==nc.WorkQueuePolicy {
+            // The old layout cannot be safely re-routed with outstanding work.
+            // Upgrade an empty stream only; preserve registry/state/receipts.
+            if info.State.Msgs!=0 {
+                return nil,fmt.Errorf("legacy mailbox stream %s contains work; drain/reconcile using the previous version before upgrading",cfg.Name)
+            }
+            e=s.JS.DeleteConsumer(cfg.Name,"delivery")
+            if errors.Is(e,nc.ErrConsumerNotFound){e=nil}
+            if e==nil {
+                info.Config.Subjects=cfg.Subjects
+                _,e=s.JS.UpdateStream(&info.Config)
+            }
+        } else if e == nil && (info.Config.Storage != nc.FileStorage || info.Config.Replicas != replicas || info.Config.Retention != cfg.Retention || len(info.Config.Subjects) != 1 || info.Config.Subjects[0] != cfg.Subjects[0]) {
 			e = fmt.Errorf("existing stream %s incompatible with configuration", cfg.Name)
 		}
 		if e != nil { return nil, e }
@@ -101,26 +114,6 @@ func Open(mode, brokerURL, storage, namespace string, replicas int, timeout, syn
 	if err!=nil{return nil,err}
 	infoState,err:=s.JS.StreamInfo("KV_"+bucket);if err!=nil{return nil,err}
 	if infoState.Config.Storage!=nc.FileStorage||infoState.Config.Replicas!=replicas||infoState.Config.MaxBytes!=32<<20||infoState.Config.MaxMsgSize!=17<<10||infoState.Config.MaxAge!=0||infoState.Config.MaxMsgsPerSubject!=1||infoState.Config.Discard!=nc.DiscardNew{return nil,fmt.Errorf("incompatible application state bucket %s",bucket)}
-	const durable = "delivery"
-	// Keep crash recovery bounded independently of downstream HTTP timeouts.
-	// The worker renews the broker lease while an attempt is active.
-	consumer := &nc.ConsumerConfig{Durable: durable, AckPolicy: nc.AckExplicitPolicy, AckWait: 10*time.Second, MaxAckPending: maxAckPending, FilterSubject: s.WorkSubject}
-	info, lookupErr := s.JS.ConsumerInfo(workStream, durable)
-	switch {
-	case errors.Is(lookupErr, nc.ErrConsumerNotFound):
-		_, err = s.JS.AddConsumer(workStream, consumer)
-	case lookupErr != nil:
-		err = lookupErr
-	default:
-		if info.Config.AckWait != consumer.AckWait || info.Config.MaxAckPending != consumer.MaxAckPending {
-			info.Config.AckWait = consumer.AckWait
-			info.Config.MaxAckPending = consumer.MaxAckPending
-			_, err = s.JS.UpdateConsumer(workStream, &info.Config)
-		}
-	}
-	if err != nil { return nil, err }
-	s.Work, err = s.JS.PullSubscribe(s.WorkSubject, durable, nc.Bind(workStream, durable))
-	if err != nil { return nil, err }
 	return s, nil
 }
 
@@ -134,18 +127,26 @@ func (s *Store) Close() {
 	if s.embedded != nil { s.embedded.Shutdown(); s.embedded.WaitForShutdown() }
 }
 
-// PoolConsumer binds a single durable pull consumer to a pool subject.
-// Explicit acknowledgments and a renewable lease match the direct worker.
+// MailboxConsumer binds a single durable pull consumer to a logical recipient.
+// MaxAckPending=1 retains the backlog while the current item is in flight,
+// delayed, or awaiting status observation.
+func (s *Store) MailboxConsumer(id string) (*nc.Subscription,error) {
+    return s.consumer(s.WorkStream,s.WorkPrefix+id,"mailbox_"+id,1)
+}
+
+// PoolConsumer binds a durable pull consumer to an interchangeable worker pool.
 func (s *Store) PoolConsumer(id string) (*nc.Subscription,error) {
-	subject:=s.PoolPrefix+id
-	durable:="pool_"+id
-	cfg:=&nc.ConsumerConfig{Durable:durable,AckPolicy:nc.AckExplicitPolicy,AckWait:10*time.Second,MaxAckPending:maxAckPending,FilterSubject:subject}
-	info,err:=s.JS.ConsumerInfo(s.PoolStream,durable)
-	if errors.Is(err,nc.ErrConsumerNotFound) {
-		_,err=s.JS.AddConsumer(s.PoolStream,cfg)
-	} else if err==nil && (info.Config.FilterSubject!=subject || info.Config.AckPolicy!=nc.AckExplicitPolicy || info.Config.MaxAckPending!=maxAckPending || info.Config.AckWait!=cfg.AckWait) {
-		return nil,fmt.Errorf("incompatible pool consumer %s",id)
-	}
-	if err!=nil{return nil,err}
-	return s.JS.PullSubscribe(subject,durable,nc.Bind(s.PoolStream,durable))
+    return s.consumer(s.PoolStream,s.PoolPrefix+id,"pool_"+id,poolAckPending)
+}
+
+func (s *Store) consumer(stream,subject,durable string,maxPending int) (*nc.Subscription,error) {
+    cfg:=&nc.ConsumerConfig{Durable:durable,AckPolicy:nc.AckExplicitPolicy,AckWait:10*time.Second,MaxAckPending:maxPending,FilterSubject:subject}
+    info,err:=s.JS.ConsumerInfo(stream,durable)
+    if errors.Is(err,nc.ErrConsumerNotFound) {
+        _,err=s.JS.AddConsumer(stream,cfg)
+    } else if err==nil && (info.Config.FilterSubject!=subject || info.Config.AckPolicy!=nc.AckExplicitPolicy || info.Config.MaxAckPending!=maxPending || info.Config.AckWait!=cfg.AckWait) {
+        return nil,fmt.Errorf("incompatible consumer %s",durable)
+    }
+    if err!=nil{return nil,err}
+    return s.JS.PullSubscribe(subject,durable,nc.Bind(stream,durable))
 }

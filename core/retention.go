@@ -54,7 +54,7 @@ func (b *Bus) sweepRetention(ctx context.Context,now time.Time,retention time.Du
 	for _,id:=range ks{
 		if ctx.Err()!=nil{break}
 		d,rev,e:=read[Delivery](b.store.Deliveries,id)
-		if e!=nil{continue}
+		if e!=nil||d.CapacityHeld{continue}
   if !scopeStart.IsZero()&&!d.UpdatedAt.Before(scopeStart){continue}
 		if d.ParentID!=""{
 			// Owned by a live parent; orphans (parent already removed) age out alone.
@@ -63,7 +63,14 @@ func (b *Bus) sweepRetention(ctx context.Context,now time.Time,retention time.Du
 		if d.Kind=="broadcast"{
 			v,e:=b.broadcastView(d);if e!=nil||d.State=="fanout"||!terminalOrPartial(v.State){continue}
 			if now.Sub(v.UpdatedAt)<=retention{continue}
-			// Parent first: a crash leaves orphan children that age out alone, never a parent with missing children.
+            // A terminal outcome may still carry an unresolved capacity hold.
+            held:=false
+            for _,c:=range v.Children{
+                child,e:=b.rawDelivery(c.ID)
+                if e!=nil||child.CapacityHeld{held=true;break}
+            }
+            if held{continue}
+            // Parent first: a crash leaves orphan children that age out alone, never a parent with missing children.
 			if !purge(id,rev){continue}
 			for _,c:=range v.Children{if _,cr,ce:=read[Delivery](b.store.Deliveries,c.ID);ce==nil{purge(c.ID,cr)}}
 			continue
@@ -75,7 +82,7 @@ func (b *Bus) sweepRetention(ctx context.Context,now time.Time,retention time.Du
    keep:=false
    for _,turn:=range d.Follow.Turns{
     child,e:=b.rawDelivery(turn)
-    if e==nil&&(!terminalState(child.State)||now.Sub(child.UpdatedAt)<=retention){keep=true;break}
+    if e==nil&&(!terminalState(child.State)||child.CapacityHeld||now.Sub(child.UpdatedAt)<=retention){keep=true;break}
     if e!=nil&&!errors.Is(e,ErrNotFound){keep=true;break}
    }
    if keep{continue}

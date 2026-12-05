@@ -23,6 +23,7 @@ type Bus struct {
 	mu sync.Mutex // Single-daemon admission and delivery state transitions.
 	ctx context.Context
 	cancel context.CancelFunc
+	mailboxConsumers map[string]*nats.Subscription
 	poolConsumers map[string]*nats.Subscription
 	poolCursor map[string]int
 	inflight map[string]bool // guarded by mu; includes status polls and probes
@@ -59,7 +60,7 @@ func openBus(ctx context.Context,cfg Config,adapters map[string]execution.Adapte
 	s,err:=store.Open(cfg.BrokerMode,cfg.BrokerURL,cfg.Storage,cfg.Namespace,cfg.Replicas,cfg.Timeout,cfg.BrokerSync,store.AuthConfig{TokenFile:cfg.BrokerTokenFile,CredentialsFile:cfg.BrokerCredentialsFile,CAFile:cfg.BrokerCAFile})
 	if err!=nil{return nil,err}
 	ctx,cancel:=context.WithCancel(ctx)
-	b:=&Bus{cfg:cfg,store:s,adapters:adapters,ctx:ctx,cancel:cancel,poolConsumers:map[string]*nats.Subscription{},poolCursor:map[string]int{},inflight:map[string]bool{},followWake:make(chan struct{},1)}
+	b:=&Bus{cfg:cfg,store:s,adapters:adapters,ctx:ctx,cancel:cancel,mailboxConsumers:map[string]*nats.Subscription{},poolConsumers:map[string]*nats.Subscription{},poolCursor:map[string]int{},inflight:map[string]bool{},followWake:make(chan struct{},1)}
 	if err=b.restorePools();err!=nil{b.Close();return nil,err}
 	if reg!=nil{
 		b.registrationLimits=make(map[string]int,len(reg.Agents))

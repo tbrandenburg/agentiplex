@@ -3,6 +3,7 @@ package integration_test
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/http/httputil"
@@ -101,7 +102,15 @@ func TestAmbiguousSendIsNeverReplayedOnRetry(t *testing.T){
 	b2:=open(t,cfg)
 	again,err:=b2.Send(ctx,"architect","side effect","amb-1")
 	time.Sleep(2*time.Second)
-	if err!=nil||again.ID!=d.ID||again.State!="uncertain"||a.calls.Load()!=1{t.Fatalf("%+v %v calls=%d",again,err,a.calls.Load())}
+	if err!=nil||again.ID!=d.ID||again.State!="uncertain"||!again.CapacityHeld||a.calls.Load()!=1{t.Fatalf("%+v %v calls=%d",again,err,a.calls.Load())}
+    next,err:=b2.Send(ctx,"architect","different work","amb-2");if err!=nil{t.Fatal(err)}
+    time.Sleep(2*time.Second)
+    pending,err:=b2.Delivery(next.ID);if err!=nil||pending.State!="queued"||a.calls.Load()!=1{t.Fatalf("unsafe capacity reuse: %+v %v calls=%d",pending,err,a.calls.Load())}
+    if _,err=b2.AbandonTask(ctx,d.ID,"-",false);err==nil{t.Fatal("confirmation bypass")}
+    a.stop();a.start(t,false)
+    released,err:=b2.AbandonTask(ctx,d.ID,"-",true);if err!=nil||released.CapacityHeld||released.State!="uncertain"{t.Fatalf("release: %+v %v",released,err)}
+    wait(t,b2,next.ID,"completed")
+    if a.calls.Load()!=2{t.Fatalf("unexpected executions: %d",a.calls.Load())}
 }
 
 func TestOfflineRecipientDoesNotStarveHealthyOne(t *testing.T){
@@ -112,7 +121,7 @@ func TestOfflineRecipientDoesNotStarveHealthyOne(t *testing.T){
 	if _,err:=b.Register(ctx,"up",up.srv.URL);err!=nil{t.Fatal(err)}
 	down.offline.Store(true)
 	down.srv.Config.Handler=http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){http.Error(w,"down",503)})
-	for i:=range 8{if _,err:=b.Send(ctx,"down","stuck","down-"+string(rune('a'+i)));err!=nil{t.Fatal(err)}}
+	for i:=range 80{if _,err:=b.Send(ctx,"down","stuck","down-"+string(rune('a'+i)));err!=nil{t.Fatal(err)}}
 	d,err:=b.Send(ctx,"up","healthy","up-1");if err!=nil{t.Fatal(err)}
 	start:=time.Now();wait(t,b,d.ID,"completed")
 	if time.Since(start)>15*time.Second||up.sends.Load()!=1||down.sends.Load()!=0{t.Fatalf("healthy %v sends up=%d down=%d",time.Since(start),up.sends.Load(),down.sends.Load())}
@@ -133,4 +142,43 @@ func TestSelfAskRejectedButOthersAllowed(t *testing.T){
 	if me.sends.Load()!=0{t.Fatalf("self ask reached the agent: %d",me.sends.Load())}
 	if got:=decodeMCP[askResult](t,mcpCall(t,c,"ask",map[string]any{"target":"beta","text":"fine","idempotencyKey":"peer"},false));!got.Done||got.State!="completed"{t.Fatalf("%+v",got)}
 	if d:=decodeMCP[map[string]any](t,mcpCall(t,e.mcp(alphaTok),"send_message",map[string]any{"target":"alpha","text":"async ok","idempotencyKey":"async-self"},false));d["id"]==""{t.Fatal("async self send must stay allowed")}
+}
+
+func TestBusyMailboxBacklogDoesNotBlockIndependentRecipient(t *testing.T){
+    cfg:=config(t);cfg.HealthInterval=0;cfg.TaskPollInterval=time.Second
+    b:=open(t,cfg);ctx:=context.Background()
+    busy,idle:=newTaskAgent(t),newTaskAgent(t);close(idle.release)
+    defer close(busy.release)
+    if _,err:=b.Register(ctx,"busy",busy.srv.URL);err!=nil{t.Fatal(err)}
+    if _,err:=b.Register(ctx,"idle",idle.srv.URL);err!=nil{t.Fatal(err)}
+    first,err:=b.Send(ctx,"busy","hold","first");if err!=nil{t.Fatal(err)}
+    wait(t,b,first.ID,"accepted")
+    for i:=range 80{
+        if _,err=b.Send(ctx,"busy","queued",fmt.Sprintf("backlog-%d",i));err!=nil{t.Fatal(err)}
+    }
+    independent,err:=b.Send(ctx,"idle","independent","idle");if err!=nil{t.Fatal(err)}
+    wait(t,b,independent.ID,"completed")
+    still,err:=b.Delivery(first.ID);if err!=nil||still.State!="accepted"||busy.sends.Load()!=1||idle.sends.Load()!=1{t.Fatalf("unexpected concurrent executions: %+v %v busy=%d idle=%d",still,err,busy.sends.Load(),idle.sends.Load())}
+}
+
+func TestOfflineMailboxOutlivesAttemptBudgetAndRestart(t *testing.T){
+    cfg:=config(t);cfg.HealthInterval=0;cfg.MaxAttempts=1
+    b:=open(t,cfg);ctx:=context.Background()
+    a:=&agentService{};a.start(t,false);defer a.stop()
+    if _,err:=b.Register(ctx,"offline",a.URL());err!=nil{t.Fatal(err)}
+    a.stop()
+    d,err:=b.Send(ctx,"offline","durable work","offline");if err!=nil{t.Fatal(err)}
+    deadline:=time.Now().Add(10*time.Second)
+    for {
+        cur,e:=b.Delivery(d.ID);if e!=nil{t.Fatal(e)}
+        if cur.State!="queued"{t.Fatalf("offline work settled: %+v",cur)}
+        if cur.Attempts>=2{break}
+        if time.Now().After(deadline){t.Fatal("retry not observed")}
+        time.Sleep(50*time.Millisecond)
+    }
+    b.Close()
+    b2:=open(t,cfg)
+    a.start(t,false)
+    wait(t,b2,d.ID,"completed")
+    if a.calls.Load()!=1{t.Fatalf("executions %d",a.calls.Load())}
 }

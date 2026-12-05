@@ -112,7 +112,7 @@ func TestContinuationRestartBoundaries(t *testing.T){
 				queued,err:=b.rawDelivery(d.ID);if err!=nil{t.Fatal(err)}
 				if err=b.save(&queued,"attempting","injected crash boundary");err!=nil{t.Fatal(err)}
 			}
-			if _,err=b.store.JS.Publish(b.store.WorkSubject,[]byte(d.ID));err!=nil{t.Fatal(err)}
+			if _,err=b.store.JS.Publish(b.store.WorkPrefix+d.Target,[]byte(d.ID));err!=nil{t.Fatal(err)}
 			b.Close()
 			b2,err:=openWithAdapters(ctx,cfg,adapters);if err!=nil{t.Fatal(err)}
 			defer b2.Close()

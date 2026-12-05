@@ -22,7 +22,7 @@ type Config struct {
 	Timeout time.Duration
 	RetryDelay time.Duration
 	Workers int // zero selects default; one restores serial operation
-	MaxAttempts int // pre-submission reachability attempts only
+	MaxAttempts int // deprecated: pending work no longer expires after a number of probes
 	TaskPollInterval time.Duration // zero inherits RetryDelay; no accepted-task lifetime limit
 	HealthInterval time.Duration // zero disables periodic observation
 	Retention time.Duration // age after which terminal deliveries are removed (the request-key retry window); zero selects 7d

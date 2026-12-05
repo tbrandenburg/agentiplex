@@ -113,7 +113,7 @@ func (b *Bus) removeAgent(ctx context.Context,id,owner string)error{
 		if ctx.Err()!=nil{return ctx.Err()}
 		d,err:=b.rawDelivery(key);if err!=nil{return err}
 		if d.Kind=="broadcast"{d,err=b.broadcastView(d);if err!=nil{return err}}
-		if !pendingState(d.State){continue}
+		if !pendingState(d.State)&&!d.CapacityHeld{continue}
 		if ((d.Kind==""||d.Kind=="until-done")&&d.Target==id)||d.AssignedAgent==id||(owner!=""&&d.Caller==id){return fmt.Errorf("%w: pending delivery %s",ErrConflict,d.ID)}
 		for _,member:=range d.Members{if member==id{return fmt.Errorf("%w: pending recipient snapshot %s",ErrConflict,d.ID)}}
 	}

@@ -70,7 +70,7 @@ delivery:
 6. Retry contract: every submission needs an `idempotencyKey` (MCP/REST) or a stable `messageId` (A2A). The CLI generates a key when omitted and prints it before submission; reuse it with `--idempotency-key` for a retry. After a dropped connection, timeout, daemon restart or SIGKILL, repeat the same key with the same target and text; an accepted task is observed again and never sent twice.
 
 **Constraints and decision**
-- Latency adds one round trip per daemon-to-agent HTTP operation; `delivery.timeout` is per HTTP operation, not per task. Pre-submission failures are retried `delivery.max_attempts` times at `delivery.retry_delay`; accepted tasks are polled indefinitely.
+- Latency adds one round trip per daemon-to-agent HTTP operation; `delivery.timeout` is per HTTP operation, not per task. Definitively unsubmitted work stays queued with exponential backoff from `delivery.retry_delay` up to one minute; `delivery.max_attempts` is deprecated and no longer expires queued work. Accepted tasks are polled indefinitely.
 - Proxies and load balancers between hosts: nginx `proxy_read_timeout` defaults to 60 s between reads and AWS ALB idle timeout to 60 s (1-4000 s). Blocking MCP `ask` and blocking A2A SendMessage hold one response open without bytes; a shorter proxy limit drops that connection (the work is not cancelled). Raise the idle timeouts on the path, or prefer `send_message`/`returnImmediately` plus polling.
 - Not claimed: HA, host or storage failure survival with embedded storage on a non-durable volume, tenant isolation, OAuth, mTLS.
 - Decision: the current architecture is sufficient for routed or tunneled networks with bidirectional HTTPS reachability. Nothing in this validation justified a new transport.
@@ -246,7 +246,9 @@ This is a first network deployment boundary, not production multi-tenant securit
 
 ## MVP operational limits
 
-One daemon per namespace only. Configure delivery.workers (default 4; range 1–16, zero uses default) or --workers. No active-active failover. Operator-only messages abandon requires matching downstream task ID and explicit --confirm-remote-stopped; never use merely because an endpoint is unreachable. It stops local monitoring, retains uncertainty and releases the reservation, not remote execution. No automatic replay. Retry a 409 if a poll is in flight. Release tags are created with make release bump=PATCH|MINOR|MAJOR from a clean current main; preview via make release-plan. The existing tag workflow builds/tests/publishes. No tag was pushed by implementing the target.
+**Mailbox layout upgrade:** drain pending direct deliveries and reconcile uncertain executions with the previous version, then stop it before upgrading. An empty legacy direct stream is upgraded in place (registry, shared state and delivery receipts retained); a nonempty legacy stream is refused rather than silently discarded or replayed. Keep the existing storage intact and use the previous binary to drain it. A fresh namespace is also possible for independent new work. No migration of outstanding legacy messages is provided.
+
+One daemon per namespace only. Configure delivery.workers (default 4; range 1–16, zero uses default) or --workers. No active-active failover. Operator-only messages abandon requires matching downstream task ID (or `-` if unknown for an uncertain execution) and explicit --confirm-remote-stopped; never use merely because an endpoint is unreachable. It stops local monitoring, retains uncertainty and releases the reservation, not remote execution. No automatic replay. Retry a 409 if a poll is in flight. Release tags are created with make release bump=PATCH|MINOR|MAJOR from a clean current main; preview via make release-plan. The existing tag workflow builds/tests/publishes. No tag was pushed by implementing the target.
 
 ## Restart and supervision
 
@@ -266,7 +268,7 @@ Downtime assumption: one daemon per namespace, no HA. While the daemon is down i
 The `DELIVERIES` bucket is capped at 128 MiB and rejects writes when full, so terminal records are removed by an age-based sweep that runs once a minute in the existing reconciliation loop.
 
 - `delivery.retention` (default `168h`, range 5m–3650d): a terminal record (completed, failed, uncertain, input-required, auth-required) is removed once its `updatedAt` is older than this. This single window is also the retry window for idempotency keys and A2A `messageId`s: after the purge the same key starts a new operation. The default (7 days) covers unattended work over a weekend and is far below the bucket cap at typical record sizes. The minimum (5 minutes) exceeds the broker's 2-minute publish de-duplication window.
-- Nonterminal records are never removed. A broadcast group (parent plus children) is removed only when its derived state is terminal (completed, failed or partial) and the newest child update is older than `retention`; children of a live parent are never removed individually. 
+- Nonterminal records and unresolved capacity-held uncertain records are never removed (including children retained with their parent). A broadcast group (parent plus children) is removed only when its derived state is terminal (completed, failed or partial) and the newest child update is older than `retention`; children of a live parent are never removed individually. 
 - Removal is a compare-and-swap purge: a concurrent update wins and the record is retried on the next sweep. Purging frees the stored bytes (verified by test); only a small marker remains until it is cleaned up.
 - `GET /readyz` stays public and returns only `{"ready":true}`. The authenticated `GET /api/v1/usage` (viewer role or higher) reports `deliveries`: `bytes`, `maxBytes`, `records`.
 <!-- retention:end -->

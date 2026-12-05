@@ -95,7 +95,7 @@ Use a configured namespace to isolate deployments on a shared NATS installation.
 
 | Resource | Subjects / keys | Policy |
 |---|---|---|
-| MAILBOXES stream | `<ns>.mailbox.<agent-id>` | File-backed work-queue retention; one non-overlapping durable pull consumer per agent; explicit ACK |
+| MAILBOXES stream | `<ns>.mailbox.<agent-id>` | File-backed work-queue retention; one non-overlapping durable pull consumer per logical agent; one outstanding item; explicit ACK |
 | POOLS stream (P1) | `<ns>.pool.<pool-id>` | File-backed work-queue retention; one shared durable pull consumer per pool |
 | EVENTS stream | `<ns>.events.>` | Limits retention; replayable event history separate from work queues |
 | REGISTRY KV | Agent IDs and group/pool definitions | Persisted cards/metadata, revision-based updates |
@@ -151,7 +151,7 @@ Record a stable ID before publish; acknowledge caller only after the broker conf
 | failed | Definitive rejection/failure, cancellation or exhausted safe retry policy (retain detail) |
 | uncertain | Request may have executed but outcome is not known; requires reconciliation or operator decision |
 
-Persist attempt intent before invoking external agents. On definitive transient pre-accept failures use bounded delayed redelivery; keep offline messages pending within configured limits. Extend ACK deadline while processing a long HTTP request. Persist downstream task ID/context ID or terminal message before acknowledging the work item. Recover accepted tasks by polling their existing ID, not by issuing a new prompt. Preserve downstream state separately from bus state. Persist terminal failure/uncertainty before settling the broker message; inspect or explicitly replay via operator action. Reconcile exhausted deliveries/advisories rather than assuming JetStream creates a dead-letter queue automatically.
+Persist attempt intent before invoking external agents. On definitive transient pre-accept failures use bounded retry backoff; keep offline messages pending within admission limits without an attempt-count expiry. Extend ACK deadline while processing a long HTTP request. Persist downstream task ID/context ID or terminal message before acknowledging the work item. Recover accepted tasks by polling their existing ID, not by issuing a new prompt. Preserve downstream state separately from bus state. Persist terminal failure/uncertainty before settling the broker message; inspect or explicitly replay via operator action. Reconcile exhausted deliveries/advisories rather than assuming JetStream creates a dead-letter queue automatically.
 
 An HTTP timeout or crash after transmission but before receipt may conceal a successful remote execution. A2A message IDs do not universally guarantee target-side idempotency. In the demo, mark such attempts uncertain unless the target demonstrably supports safe retries or correlation-based reconciliation. Do not automatically duplicate potentially side-effecting work. Broker at-least-once delivery is not end-to-end exactly-once execution. No claim of atomicity between application Git commits and message publication.
 

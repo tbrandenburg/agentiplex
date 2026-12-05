@@ -126,7 +126,7 @@ func TestAskReattachesAfterRestart(t *testing.T){
 	if got.ID!=first.ID||!got.Done||got.State!="completed"||a.sends.Load()!=1{t.Fatalf("after restart: %+v sends=%d",got,a.sends.Load())}
 }
 
-func TestAskReturnsFailedAndUncertainAsDone(t *testing.T){
+func TestAskReturnsUncertainAsDoneAndOfflineAsPending(t *testing.T){
 	b,c,a,_:=askSetup(t,time.Second)
 	_ = b
 	args:=map[string]any{"target":"worker","text":"long task","idempotencyKey":"uncertain-key"}
@@ -139,8 +139,8 @@ func TestAskReturnsFailedAndUncertainAsDone(t *testing.T){
 	if _,err:=b2.Register(context.Background(),"gone",dead.srv.URL);err!=nil{t.Fatal(err)}
 	dead.srv.Close()
 	_,c2:=mcpSession(t,b2,false)
-	f:=mustAsk(t,c2,map[string]any{"target":"gone","text":"anything","idempotencyKey":"gone-key"})
-	if !f.Done||f.State!="failed"{t.Fatalf("failed: %+v",f)}
+	f:=mustAsk(t,c2,map[string]any{"target":"gone","text":"anything","idempotencyKey":"gone-key","timeoutSeconds":3})
+	if f.Done||!f.StillRunning||f.State!="queued"{t.Fatalf("offline work must remain pending: %+v",f)}
 }
 
 // The real server construction, with its deadlines shortened, must not cut off a blocking /mcp call.

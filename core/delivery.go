@@ -41,6 +41,7 @@ type Delivery struct {
 	Text string `json:"text"`
 	Protocol string `json:"protocol,omitempty"`
 	Capacity string `json:"capacityKey,omitempty"`
+	CapacityHeld bool `json:"capacityHeld,omitempty"` // uncertain execution still reserves the runtime
 	Endpoint string `json:"endpoint"`
 	CardURL string `json:"cardUrl"`
 	State string `json:"state"`

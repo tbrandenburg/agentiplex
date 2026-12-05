@@ -2,6 +2,7 @@ package integration_test
 
 import (
 	"context"
+	"errors"
 	"iter"
 	"net/http"
 	"net/http/httptest"
@@ -18,6 +19,7 @@ import (
 type taskAgent struct {
 	srv *httptest.Server
 	sends atomic.Int32
+	finished atomic.Int32
 	offline atomic.Bool
 	release chan struct{}
 	mux atomic.Pointer[http.ServeMux]
@@ -41,6 +43,7 @@ func(a *taskAgent) restart(card *a2a.AgentCard){
 	executor:=a2asrv.AgentExecutorFunc(func(ctx context.Context,ec *a2asrv.ExecutorContext)iter.Seq2[a2a.Event,error]{
 		return func(yield func(a2a.Event,error)bool){
 			a.sends.Add(1)
+			defer a.finished.Add(1)
 			if !yield(&a2a.Task{ID:ec.TaskID,ContextID:ec.ContextID,Status:a2a.TaskStatus{State:a2a.TaskStateWorking}},nil){return}
 			select{case<-a.release:case<-ctx.Done():return}
 			yield(a2a.NewStatusUpdateEvent(ec,a2a.TaskStateCompleted,nil),nil)
@@ -76,9 +79,31 @@ func TestLostRemoteTaskSettlesUncertainWithoutReplay(t *testing.T){
 		cur,_=b.Delivery(d.ID)
 	}
 	if cur.Detail!="remote task lost; outcome unknown; no automatic replay"||cur.Polls<1||cur.LastObservedAt==nil{t.Fatalf("wrong settlement: %+v",cur)}
-	if h,err:=b.AgentHealth("worker");err!=nil||h.Busy{t.Fatalf("reservation not released: %+v %v",h,err)}
+	if h,err:=b.AgentHealth("worker");err!=nil||!h.Busy||!cur.CapacityHeld{t.Fatalf("lost task must retain capacity: %+v %v delivery=%+v",h,err,cur)}
 	next,err:=b.Send(ctx,"worker","next task","after-lost");if err!=nil{t.Fatal(err)}
-	wait(t,b,next.ID,"accepted")
+	// Losing the remote task record does not establish that its execution stopped.
+	time.Sleep(2*time.Second)
+	pending,err:=b.Delivery(next.ID);if err!=nil||pending.State!="queued"||a.sends.Load()!=1{t.Fatalf("unsafe capacity reuse: %+v %v sends=%d",pending,err,a.sends.Load())}
+	if _,err=b.AbandonTask(ctx,d.ID,"wrong-task",true);!errors.Is(err,core.ErrConflict){t.Fatalf("wrong task ID: %v",err)}
+	if _,err=b.AbandonTask(ctx,d.ID,cur.TaskID,false);!errors.Is(err,core.ErrInvalid){t.Fatalf("missing confirmation: %v",err)}
+	// Establish that the old fixture execution actually ended before authorizing
+	// release. The fresh handler no longer knows the original task ID.
+	close(a.release)
+	deadline=time.Now().Add(10*time.Second)
+	for a.finished.Load()!=1{
+		if time.Now().After(deadline){t.Fatal("old fixture execution did not stop")}
+		time.Sleep(20*time.Millisecond)
+	}
+	for{
+		released,e:=b.AbandonTask(ctx,d.ID,cur.TaskID,true)
+		if e==nil{
+			if released.State!="uncertain"||released.CapacityHeld||released.TaskID!=cur.TaskID{t.Fatalf("incorrect reconciliation: %+v",released)}
+			break
+		}
+		if !errors.Is(e,core.ErrConflict)||time.Now().After(deadline){t.Fatalf("release reservation: %v",e)}
+		time.Sleep(20*time.Millisecond)
+	}
+	wait(t,b,next.ID,"completed")
 	if a.sends.Load()!=2{t.Fatalf("expected exactly one send per delivery, got %d",a.sends.Load())}
 }
 
