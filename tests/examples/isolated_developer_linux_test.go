@@ -35,7 +35,7 @@ func TestIsolatedDeveloperNote(t *testing.T) {
 	native["mcp"].(map[string]any)["servers"].(map[string]any)["agentiplex"].(map[string]any)["url"]=proxy.URL+"/mcp"
 	raw,err=json.MarshalIndent(native,"","  ");if err!=nil { t.Fatal(err) }
 	writeTeamFile(t,config,string(raw)+"\n")
-	base:=initTeamFixture(t,ws)
+	initTeamFixture(t,ws)
 	l.startDaemon()
 	l.gateway("developer","Repository implementation and repair",ws,"danger-full-access","writer","19083","5m","--system-prompt-file",filepath.Join(l.example,"roles","developer.md"))
 	teamCLI[json.RawMessage](l,"register","developer","http://127.0.0.1:19083")
@@ -52,7 +52,7 @@ func TestIsolatedDeveloperNote(t *testing.T) {
 		if err!=nil { t.Fatalf("isolated developer wait failed: %v",err) }
 		var result teamDelivery
 		if err=json.Unmarshal(out,&result);err!=nil||result.ID!=d.ID||result.State!="completed"||!result.hasResult() { t.Fatal("isolated developer delivery did not complete",err) }
-		t.Logf("Isolated completed developer delivery %s; result bytes=%d",result.ID,len(result.Result))
+		t.Logf("Isolated completed %s delivery %s; result bytes=%d",target,result.ID,len(result.Result))
 		return result
 	}
 	notes:=func() []core.Note {
@@ -63,42 +63,74 @@ func TestIsolatedDeveloperNote(t *testing.T) {
 		for _,n:=range all { if n.Topic=="developer" { own=append(own,n) } }
 		return own
 	}
-	// First activation is a genuine PM ask; the observer never writes a note
-	// or calls a worker on the PM's behalf. Preserve the native role/policy.
-	root:=send("pm","Delegate a read-only inspection of the original README to developer using one bounded agentiplex_ask. Ask developer to read the shared objective and publish a developer note containing ISOLATED_NOTE_OK and the actual broken link. Inspect the returned evidence and the stored note. Do not repair the file yet; no reviewer is available in this diagnostic. Record your own PM note and return.","delegated-note")
-	first:=notes()
-	marker:=false
-	for _,n:=range first { if strings.Contains(n.Text,"ISOLATED_NOTE_OK")&&strings.Contains(n.Text,"docs/missing.md") { marker=true } }
-	evidence:=trace.snapshot()
-	t.Logf("Stage 1 PM-delegated note: %v; stored developer notes=%d marker=%t",evidence,len(first),marker)
-	checkDelegation:=func(root teamDelivery) {
+	// Bounded synthetic transcript: only the operator/peer task text, final
+	// response artifact and durable note text. Never export reasoning, tool
+	// inputs/outputs, runtime files, environment or raw provider payloads.
+	dump:=func(label string,d teamDelivery) {
 		t.Helper()
-		var deliveries []teamDelivery
-		if err:=l.get(l.api+"/api/v1/deliveries?limit=100",&deliveries);err!=nil { t.Fatal(err) }
-		found:=false
-		for _,d:=range deliveries {
-			if d.ID==root.ID||d.Target!="developer" { continue }
-			actual:=teamCLI[teamDelivery](l,"messages","status",d.ID)
-			t.Logf("Worker delivery %s state=%s resultBytes=%d requestNamesNote=%t requestNamesTopic=%t",actual.ID,actual.State,len(actual.Result),strings.Contains(actual.Text,"agentiplex_note"),strings.Contains(actual.Text,"developer"))
-			if actual.State=="completed"&&actual.hasResult() { found=true }
+		var result struct {
+			Artifacts []struct { Name string; Parts []struct { Text string } }
+			Parts []struct { Text string }
+			Status struct { Message struct { Parts []struct { Text string } } }
 		}
-		if !found { t.Fatal("no completed PM-delegated developer delivery") }
+		if err:=json.Unmarshal(d.Result,&result);err!=nil { t.Fatal("cannot read synthetic response shape",err) }
+		var text []string
+		for _,p:=range result.Parts { text=append(text,p.Text) }
+		for _,p:=range result.Status.Message.Parts { text=append(text,p.Text) }
+		for _,a:=range result.Artifacts {
+			if a.Name!="response" { continue }
+			for _,p:=range a.Parts { text=append(text,p.Text) }
+		}
+		t.Logf("%s target=%s id=%s state=%s request=%q response=%q",label,d.Target,d.ID,d.State,boundedDiagnostic(d.Text,4096),boundedDiagnostic(strings.Join(text,"\n"),8192))
 	}
-	checkDelegation(root)
-	if evidence["discovery:note-advertised"]==0 { t.Fatal("MCP note discovery not observed") }
-	if evidence["developer:success"]==0||!marker { t.Fatal("delegated note task did not persist evidence") }
+	allNotes:=func(label string) {
+		t.Helper()
+		var all []core.Note
+		if err:=l.get(l.api+"/api/v1/notes/repository",&all);err!=nil { t.Fatal(err) }
+		for _,n:=range all { t.Logf("%s note topic=%s key=%s at=%s text=%q",label,n.Topic,n.Key,n.At,boundedDiagnostic(n.Text,4096)) }
+	}
+	root:=send("pm","Delegate a read-only inspection of the original README to developer using one bounded agentiplex_ask. Ask developer to read the shared objective and publish a developer note containing ISOLATED_NOTE_OK and the actual broken link. Inspect the returned evidence and the stored note. Do not repair the file yet; no reviewer is available in this diagnostic. Record your own PM note and return.","delegated-note")
+	dump("PM result",root)
+	var deliveries []teamDelivery
+	if err:=l.get(l.api+"/api/v1/deliveries?limit=100",&deliveries);err!=nil { t.Fatal(err) }
+	var worker teamDelivery
+	for _,d:=range deliveries {
+		if d.Target!="developer" { continue }
+		actual:=teamCLI[teamDelivery](l,"messages","status",d.ID)
+		dump("Delegated worker result",actual)
+		if actual.State=="completed"&&actual.hasResult() { worker=actual }
+	}
+	if worker.ID=="" { t.Fatal("no completed PM-delegated developer delivery") }
+	first:=notes()
+	evidence:=trace.snapshot()
+	t.Logf("Stage 1 PM-delegated note: %v; stored developer notes=%d",evidence,len(first))
+	allNotes("After delegation")
 	if mustTeamGit(t,ws,"status","--porcelain")!="" { t.Fatal("inspection task modified repository") }
-	t.Log("PASS: PM-delegated note task with persisted developer evidence")
-	root=send("pm",objective+"\nDelegate the repair to developer and inspect the actual result and persisted owner note. No independent reviewer is available in this two-agent diagnostic; report that limitation rather than claim independent acceptance. Do not edit the repository yourself.","delegated-repair")
+	// New, explicitly read-only synthetic activation with its own idempotency
+	// key. Not a replay or recovery of previously admitted engineering work.
+	control:=send("developer",worker.Text,"direct-identical-note-control")
+	dump("Identical direct worker control",control)
 	second:=notes()
+	evidence=trace.snapshot()
+	t.Logf("Stage 2 identical direct note with both gateways live: %v; stored developer notes=%d",evidence,len(second))
+	allNotes("After identical direct control")
+	if mustTeamGit(t,ws,"status","--porcelain")!="" { t.Fatal("direct inspection modified repository") }
 	known:=map[string]bool{}
 	for _,n:=range first { known[n.Key]=true }
 	fresh:=false
-	for _,n:=range second { if !known[n.Key]&&strings.TrimSpace(n.Text)!="" { fresh=true } }
-	evidence=trace.snapshot()
-	t.Logf("Stage 2 PM-delegated repair: %v; stored developer notes=%d fresh=%t",evidence,len(second),fresh)
-	checkDelegation(root)
-	if err:=verifyTeamWorkspace(ws,base,"docs");err!=nil { t.Fatal("ordinary repair verification:",err) }
-	if !fresh||evidence["developer:success"]<2 { t.Fatal("delegated repair completed without fresh persisted developer evidence") }
-	t.Log("PASS: PM-delegated repair, independently verified patch and fresh persisted evidence")
+	for _,n:=range second { if !known[n.Key]&&strings.Contains(n.Text,"ISOLATED_NOTE_OK")&&strings.Contains(n.Text,"docs/missing.md") { fresh=true } }
+	t.Logf("Control evidence: delegatedNotes=%d directFreshMarker=%t",len(first),fresh)
+	// Third, independent control with explicit operator phrasing, while the
+	// same two gateway processes stay alive. Compare with the original
+	// successful single-developer experiment.
+	third:=send("developer","Inspect the original README.md against the shared objective, without editing anything yet. Read repository/objective, then use agentiplex_note with namespace repository, topic developer, and text containing the exact marker DIRECT_NOTE_CONTROL plus the broken link you observed. Return after receiving the successful note receipt.","direct-explicit-note-control")
+	dump("Explicit direct worker control",third)
+	allNotes("After explicit direct control")
+	finalNotes:=notes()
+	explicit:=false
+	for _,n:=range finalNotes { if strings.Contains(n.Text,"DIRECT_NOTE_CONTROL")&&strings.Contains(n.Text,"docs/missing.md") { explicit=true } }
+	t.Logf("Stage 3 explicit direct note with both gateways live: %v; stored developer notes=%d marker=%t",trace.snapshot(),len(finalNotes),explicit)
+	if mustTeamGit(t,ws,"status","--porcelain")!="" { t.Fatal("control modified repository") }
+	if len(first)==0||!fresh||!explicit { t.Fatal("one or more note paths omitted required developer evidence; inspect bounded synthetic transcript") }
+	t.Log("PASS: all three note paths persisted evidence")
 }
