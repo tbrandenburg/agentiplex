@@ -98,7 +98,7 @@ func runDiscussionActors(l *liveTeam,dir string,authenticatedProtocol string) {
 	// Only the generated hex key is interpolated into the retry command.
 	for _,ch:=range strings.TrimPrefix(rootKey,"cli-"){if !strings.ContainsRune("0123456789abcdef",ch){t.Fatal("invalid generated key")}}
 	if commandErr!=nil{
-		if authenticatedProtocol=="acp"&&initialACPQuotaBlocked(l,rootKey,objective,initial,prior,output){
+		if authenticatedProtocol=="acp"&&os.Getenv("AGENTIPLEX_LIVE_ACP_MODEL_CONFIG")==""&&initialACPQuotaBlocked(l,rootKey,objective,initial,prior,output){
 			select{case e:=<-watchErr:t.Fatal(e);default:}
 			t.Skip("provider.free-limit: initial native ACP contract blocked by free-model quota; autonomous acceptance NOT verified; uncertain delivery not replayed")
 		}

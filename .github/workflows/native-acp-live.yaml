@@ -6,6 +6,7 @@ on:
       - 'core/**'
       - 'examples/discussion-team/**'
       - 'tests/examples/**'
+      - 'tests/mixedactor/**'
       - 'internal/adapters/mcp/**'
       - 'internal/security/**'
       - 'internal/daemon/**'
@@ -52,7 +53,7 @@ jobs:
           AGENTIPLEX_LIVE_ACP_ACTORS=1 go test -count=1 -v -timeout 8m ./tests/examples -run '^TestScriptedACPActors$'
   opencode-acp:
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 36
     steps:
       - uses: actions/checkout@v4
         with:
@@ -71,8 +72,25 @@ jobs:
         run: |
           npm install --global @opencode/cli@2.4.1
           test "$(opencode --version)" = 'opencode v2.4.1'
+      - name: Select free inference before admitting work
+        id: provider
+        run: bash tests/mixedactor/free-provider.sh select
+      - name: Prepare selected native ACP model configuration
+        env:
+          FREE_PROVIDER: ${{ steps.provider.outputs.provider }}
+        run: |
+          umask 077
+          config="$RUNNER_TEMP/native-acp-model.json"
+          jq 'del(.mcp)' examples/discussion-team/workspace/opencode.json |
+            bash tests/mixedactor/free-provider.sh configure "$FREE_PROVIDER" /dev/stdin > "$config"
+          echo "AGENTIPLEX_LIVE_ACP_MODEL_CONFIG=$config" >> "$GITHUB_ENV"
       - name: Three real ACP sessions in one process
-        run: AGENTIPLEX_LIVE_ACP=1 go test -count=1 -v -timeout 10m ./core -run '^TestOpenCodeACPLive$'
+        run: AGENTIPLEX_LIVE_ACP=1 go test -count=1 -v -timeout 10m ./core -run '^TestOpenCodeACPLive
+      - name: Authenticated native ACP actor-owned contract
+        run: |
+          make dashboard-assets
+          AGENTIPLEX_LIVE_ACP_ACTORS=1 go test -count=1 -v -timeout 18m ./tests/examples -run '^TestLiveACPActors$'
+
       - name: Authenticated native ACP actor-owned contract
         run: |
           make dashboard-assets

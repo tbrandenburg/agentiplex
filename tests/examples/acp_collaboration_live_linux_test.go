@@ -88,6 +88,15 @@ func runNativeACPActors(t *testing.T,scripted bool){
 	config:=fmt.Sprintf("server:\n  listen: %q\n  public_url: %q\n  tls_cert_file: %q\n  tls_key_file: %q\nprotocols: {mcp: {enabled: true}}\nobservability: {dashboard: false}\nbroker: {storage: %q}\nsecurity: {operator_token_file: %q}\nruntimes:\n  local:\n    protocol: acp\n    command: [%q, %q, acp, --print-logs]\n    pass_env: [NODE_EXTRA_CA_CERTS, OPENCODE_LOG_LEVEL]\nregistry:\n  health_interval: 0s\n  agents:\n",addr,l.api,cert,key,filepath.Join(l.run,"jetstream"),filepath.Join(secrets,"operator"),wrapper,binary)
 	var modelURL string
 	if scripted{modelURL=startACPIdentityModel(t,l)}
+	// The same pre-admission choice as the six-turn native recall test.
+	// Never apply this selection to the deterministic local model fixture.
+	var selected struct { Model, Providers json.RawMessage }
+	if path:=os.Getenv("AGENTIPLEX_LIVE_ACP_MODEL_CONFIG"); !scripted && path!="" {
+		if *liveModel!="" { t.Fatal("cannot combine selected ACP configuration and -model") }
+		raw,err:=os.ReadFile(path);if err!=nil{t.Fatal(err)}
+		if err=json.Unmarshal(raw,&selected);err!=nil||len(selected.Model)==0||string(selected.Model)=="null"{t.Fatal("invalid selected ACP model configuration",err)}
+		t.Logf("Selected native ACP model: %s",selected.Model)
+	}
 	workspace:=filepath.Join(l.run,"workspace")
 	if err=os.Mkdir(workspace,0700);err!=nil{t.Fatal(err)}
 	for _,id:=range []string{"lead","expert","critic"}{
@@ -113,6 +122,10 @@ func runNativeACPActors(t *testing.T,scripted bool){
 			provider,model,ok:=strings.Cut(*liveModel,"/")
 			if !ok||provider==""||model==""{t.Fatal("model must be provider/model")}
 			native["model"]=map[string]string{"providerID":provider,"model":model}
+		}
+		if len(selected.Model)>0 {
+			native["model"]=selected.Model
+			if len(selected.Providers)>0 { native["providers"]=selected.Providers }
 		}
 		if scripted{
 			native["model"]="mock/m"
