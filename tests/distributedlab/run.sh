@@ -26,7 +26,7 @@ install_tunnel() {
 }
 tunnel() {
   install_tunnel
-  "$root/cloudflared" tunnel --no-autoupdate --protocol http2 "$@" > "$root/tunnel.log" 2>&1 &
+  env -u GH_TOKEN -u GITHUB_TOKEN "$root/cloudflared" tunnel --no-autoupdate --protocol http2 "$@" > "$root/tunnel.log" 2>&1 &
   echo "$!" > "$root/tunnel.pid"
   for ((i=0;i<60;i++)); do
     grep -Eo 'https://[a-z0-9-]+\.trycloudflare\.com' "$root/tunnel.log" | head -1 > "$root/url" || true
@@ -105,7 +105,7 @@ case "$1" in
     go build -o "$root/proxy" ./tests/distributedlab
     tunnel --url http://127.0.0.1:8765
     cp "$root/url" "$root/publish/url"
-    "$root/proxy" "$(read_url "$root/url")" "$root/gateway.token" > "$root/proxy.log" 2>&1 &
+    env -u GH_TOKEN -u GITHUB_TOKEN "$root/proxy" "$(read_url "$root/url")" "$root/gateway.token" > "$root/proxy.log" 2>&1 &
     echo "$!" > "$root/proxy.pid"
     ;;
   hub-run)
@@ -139,7 +139,7 @@ case "$1" in
       mv "$root/next.json" "$root/config.json"
     done
     # AGENTIPLEX_SERVER is a CLI variable and shadows the daemon server config.
-    env -u AGENTIPLEX_SERVER agentiplexd --config "$root/config.json" > "$root/daemon.log" 2>&1 &
+    env -u AGENTIPLEX_SERVER -u GH_TOKEN -u GITHUB_TOKEN agentiplexd --config "$root/config.json" > "$root/daemon.log" 2>&1 &
     echo "$!" > "$root/daemon.pid"
     wait_http "Local daemon" "$root/daemon.pid" --cacert "$AGENTIPLEX_CA_FILE" "$AGENTIPLEX_SERVER/readyz"
     wait_http "Daemon through tunnel" "$root/tunnel.pid" "$(read_url "$root/url")/readyz"
@@ -155,6 +155,7 @@ case "$1" in
   agent-run)
     role="$2"
     provider="$3"
+    [[ "$provider" == opencode || "$provider" == kilo ]]
     hub=$(read_url "$root/offer/url")
     wait_http "Remote daemon" "" "$hub/readyz"
     auth_config "$root/mcp.token" "$root/mcp.curl"

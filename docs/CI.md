@@ -11,6 +11,7 @@ The Actions sidebar uses the following categories. Workflow filenames and existi
 | [Examples / Live / Native ACP](../.github/workflows/native-acp-live.yaml) | Native ACP | Real session recall and authenticated scripted collaboration | Relevant PR / main / manual |
 | [Examples / Live / Native AHP](../.github/workflows/native-ahp-live.yaml) | Native AHP | Interop, daemon/fault recovery, scripted Pi MCP collaboration; optional real Pi inference | Relevant PR / main; live inference manual-only |
 | [Examples / Live / Mixed Protocol](../.github/workflows/mixed-protocol-live.yaml) | Mixed execution | Mandatory deterministic authenticated A2A/ACP/AHP contract; optional real-model contract | Relevant PR / main; live inference manual-only |
+| [Examples / Live / Distributed discussion](../.github/workflows/distributed-discussion.yaml) | Manual experiment | Existing actor-owned contract on independent GitHub-hosted A2A agents; free inference and authenticated MCP | Manual only; [reproduction guide](../examples/discussion-team/README.md#distributed-discussion-manual-experiment) |
 | [Release](../.github/workflows/release.yaml) | Publication | Tagged, checked native binaries, Helm packages, OCI image and GitHub release | Version tags only |
 
 Use `Examples / Live / <scenario>` for example workflows. Deterministic regressions remain mandatory in Checks or their dedicated workflow, never behind model availability. Do not rename required status contexts (including Checks / test) without coordinating repository protection rules.

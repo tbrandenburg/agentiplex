@@ -1,7 +1,5 @@
-name: Distributed discussion experiment
+name: 'Examples / Live / Distributed discussion'
 on:
-  push:
-    branches: [experiment/distributed-discussion]
   workflow_dispatch:
 permissions:
   contents: read
@@ -16,6 +14,11 @@ jobs:
     outputs:
       provider: ${{ steps.probe.outputs.provider }}
     steps:
+      - name: Require a public repository for the free runner experiment
+        if: ${{ github.event.repository.private }}
+        run: |
+          echo "This experiment is intended for public repositories and forks." >&2
+          exit 1
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
@@ -29,6 +32,8 @@ jobs:
       - run: npm install --global @opencode/cli@2.4.1
       - id: probe
         run: bash tests/distributedlab/run.sh provider
+      - if: always()
+        run: bash tests/distributedlab/run.sh cleanup
   hub:
     needs: provider
     runs-on: ubuntu-24.04
