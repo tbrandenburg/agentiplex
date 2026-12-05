@@ -3,6 +3,7 @@
 package examples_test
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -37,6 +38,8 @@ type liveProcess struct {
 	done chan struct{}
 	log string
 	started time.Time
+	ready bool // set by the test goroutine only, before observation starts
+	exitedAt time.Time // read only after done is closed
 	exitErr error // read only after done is closed
 }
 
@@ -117,7 +120,7 @@ func (l *liveTeam) spawn(name,dir string, env []string, args ...string) *livePro
 	if err != nil { l.t.Fatal(err) }
 	p:=&liveProcess{cmd:cmd,done:make(chan struct{}),log:path,started:time.Now().UTC()}
 	l.processes=append(l.processes,p)
-	go func(){ p.exitErr=cmd.Wait(); close(p.done) }()
+	go func(){ p.exitErr=cmd.Wait(); p.exitedAt=time.Now().UTC(); close(p.done) }()
 	l.t.Cleanup(func(){
 		select { case <-p.done: return; default: }
 		_ = syscall.Kill(-cmd.Process.Pid,syscall.SIGTERM)
@@ -146,10 +149,55 @@ func (l *liveTeam) waitReady(p *liveProcess, endpoint string, deadline time.Dura
 	for time.Now().Before(end) {
 		select { case <-p.done: return fmt.Errorf("%w; see %s",errLiveProcessExited,p.log); default: }
 		var obj json.RawMessage
-		if l.get(endpoint,&obj)==nil { return nil }
+		if l.get(endpoint,&obj)==nil { p.ready=true; return nil }
 		time.Sleep(300*time.Millisecond)
 	}
 	return fmt.Errorf("readiness deadline exceeded; see %s",p.log)
+}
+
+// Only processes that actually became ready are required. Exited preflight
+// attempts are retained as diagnostics, not mistaken for runtime failure.
+func (l *liveTeam) requiredProcessError() error {
+	for _,p:=range l.processes {
+		if !p.ready { continue }
+		select {
+		case <-p.done:
+			return fmt.Errorf("required process %s exited after readiness at %s (%v); accepted work may remain unsettled; no automatic replay",filepath.Base(p.log),p.exitedAt.Format(time.RFC3339Nano),p.exitErr)
+		default:
+		}
+	}
+	return nil
+}
+
+// Observe the documented CLI command while its required local runtimes are
+// alive. Cancellation detaches the CLI only, never cancels or resubmits work.
+// Keep the original deadline, output and exit status if no process is lost.
+func (l *liveTeam) observeCommand(dir string, seconds time.Duration, env []string, name string, args ...string) ([]byte,error) {
+	if err:=l.requiredProcessError();err!=nil { return nil,err }
+	deadline,stop:=context.WithTimeout(context.Background(),seconds)
+	defer stop()
+	ctx,cancel:=context.WithCancelCause(deadline)
+	defer cancel(nil)
+	done:=make(chan struct{})
+	go func(){
+		defer close(done)
+		ticker:=time.NewTicker(250*time.Millisecond)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-ctx.Done(): return
+			case <-ticker.C:
+				if err:=l.requiredProcessError();err!=nil { cancel(err);return }
+			}
+		}
+	}()
+	out,err:=commandOutputContext(ctx,dir,env,name,args...)
+	cause:=context.Cause(ctx)
+	cancel(nil)
+	<-done
+	if cause!=nil { return out,cause }
+	if exit:=l.requiredProcessError();exit!=nil { return out,exit }
+	return out,err
 }
 
 func assertFreeTeamPort(t *testing.T,addr string) {
@@ -223,7 +271,7 @@ func (l *liveTeam) awaitEvidence(id,namespace,objective string,revision uint64,s
 	var records []teamDelivery
 	for {
 		if time.Now().After(end) { l.t.Fatal("team objective deadline exceeded") }
-		select { case <-l.daemon.done: l.t.Fatal("daemon exited"); default: }
+		if err:=l.requiredProcessError();err!=nil { l.t.Fatal(err) }
 		records=nil
 		if err:=l.get(l.api+"/api/v1/deliveries?limit=100",&records);err!=nil { l.t.Fatal(err) }
 		if len(records)>=100 { l.t.Fatal("delivery evidence exceeds bounded acceptance window") }

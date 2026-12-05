@@ -34,3 +34,15 @@ provider limits can produce an explicit NOT VERIFIED skip before activation;
 post-activation failures fail. A green workflow containing a skipped live
 job is not live acceptance. The November 30 successful live run is linked
 in the quickstart; it is not a reliability guarantee.
+
+## Live runtime failures
+
+A successful gateway preflight/readiness check is not a guarantee of inference
+availability. If a previously ready local runtime permanently exits during
+collaboration, the live observer detaches its waiting CLI and fails immediately;
+failed startup attempts that were safely retried do not count as runtime exits.
+The diagnostic artifact records process readiness, exit time/status, bounded
+log tail, and any recognized gateway retirement diagnostic. A generic ACP
+JSON-RPC error code (such as -32603) does not identify a provider quota failure.
+Inspect the durable deliveries before any retry: the observer never cancels,
+replays or restarts accepted work. CI reruns use fresh disposable state.
