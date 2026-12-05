@@ -81,7 +81,7 @@ func runDiscussionActors(l *liveTeam,dir string,authenticated bool) {
 	select{case <-ready:case e:=<-watchErr:t.Fatal(e);case <-time.After(15*time.Second):t.Fatal("state watch not ready")}
 	// Keep the initial command failure available for an exact, durable quota
 	// check. All other commands still fail immediately on any error.
-	out,commandErr:=commandOutput(dir,4*time.Minute,l.env,"bash","-ec",lines[2])
+	out,commandErr:=l.observeCommand(dir,4*time.Minute,l.env,"bash","-ec","exec "+lines[2])
 	output:=string(out)
 	t.Logf("Actor-owned README command: %.4000q",output)
 	// The initial README submission uses a CLI-generated key. Capture the
@@ -103,8 +103,11 @@ func runDiscussionActors(l *liveTeam,dir string,authenticated bool) {
 		}
 		t.Fatalf("native actor command: %v",commandErr)
 	}
+	health:=time.NewTicker(250*time.Millisecond);defer health.Stop()
 	for current.Status!="done"{
 		select{
+		case <-health.C:
+			if err:=l.requiredProcessError();err!=nil{t.Fatal(err)}
 		case e:=<-watchErr:t.Fatal(e)
 		case <-ctx.Done():
 			// Compare the last observed revision with the durable record. A
@@ -132,6 +135,7 @@ func runDiscussionActors(l *liveTeam,dir string,authenticated bool) {
 	var deliveries []core.Delivery
 	for{
 		if ctx.Err()!=nil{t.Fatal("outstanding work at contract closure")}
+		if err:=l.requiredProcessError();err!=nil{t.Fatal(err)}
 		select{case e:=<-watchErr:t.Fatal(e);default:}
 		var summaries []core.DeliverySummary
 		if err:=l.get(l.api+"/api/v1/deliveries?limit=100",&summaries);err!=nil || len(summaries)>=100{t.Fatal("cannot inspect complete delivery set",err)}

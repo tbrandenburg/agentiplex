@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -87,8 +88,10 @@ func diagnosticLogTail(path string) (string,error) {
 type diagnosticProcess struct {
 	Name string
 	Started time.Time
-	Exited bool
+	Ready, Exited bool
+	ExitedAt *time.Time `json:",omitempty"`
 	ExitError, LogTail string
+	GatewayFailure string `json:",omitempty"`
 }
 
 type diagnosticNote struct { Key, Topic string; At time.Time; Bytes int }
@@ -101,6 +104,16 @@ type teamFailureReport struct {
 	Events []core.Event
 	Notes []diagnosticNote
 	CollectionErrors []string
+}
+
+// Extract only the fixed gateway-authored retirement diagnostic. A numeric
+// JSON-RPC code alone is not evidence of provider quota or any other cause.
+var gatewayFailurePattern=regexp.MustCompile(`(?m)^Gateway retiring: (ACP prompt failed: (?:unknown|rpc_error(?: \(code -[0-9]{5}(?:, (?:provider\.(?:auth|rate-limit|free-limit|quota|transport|internal|invalid-output|invalid-request|unsupported-operation|unknown|timeout|no-route)|permission\.rejected|tool\.execution|ServerUnavailable|CatalogNotReady|unknown))?\))?)|ACP (?:prompt timed out|bridge unavailable|process exited|connection closed|session creation failed|session resume failed|session load failed)); interrupted work may have side effects\.`)
+
+func gatewayFailure(logTail string) string {
+	m:=gatewayFailurePattern.FindStringSubmatch(logTail)
+	if len(m)==2 { return m[1] }
+	return ""
 }
 
 func (l *liveTeam) collectFailure(namespace,scenario string) teamFailureReport {
@@ -157,15 +170,16 @@ func (l *liveTeam) collectFailure(namespace,scenario string) teamFailureReport {
 		}
 	}
 	for _,p:=range l.processes {
-		d:=diagnosticProcess{Name:filepath.Base(p.log),Started:p.started}
+		d:=diagnosticProcess{Name:filepath.Base(p.log),Started:p.started,Ready:p.ready}
 		select {
 		case <-p.done:
 			d.Exited=true
+			exitedAt:=p.exitedAt; d.ExitedAt=&exitedAt
 			if p.exitErr!=nil { d.ExitError=p.exitErr.Error() }
 		default:
 		}
 		tail,err:=diagnosticLogTail(p.log)
-		if err!=nil { r.CollectionErrors=append(r.CollectionErrors,d.Name+": "+err.Error()) } else { d.LogTail=tail }
+		if err!=nil { r.CollectionErrors=append(r.CollectionErrors,d.Name+": "+err.Error()) } else { d.LogTail=tail; if d.Exited && d.Ready { d.GatewayFailure=gatewayFailure(tail) } }
 		r.Processes=append(r.Processes,d)
 	}
 	return r
@@ -183,7 +197,7 @@ func (l *liveTeam) reportFailure(namespace,scenario string) {
 		}
 	}
 	for _,p:=range report.Processes {
-		l.t.Logf("Process %s started=%s exited=%t exit=%q log_bytes=%d",p.Name,p.Started,p.Exited,p.ExitError,len(p.LogTail))
+		l.t.Logf("Process %s started=%s ready=%t exited=%t exited_at=%v exit=%q gateway_failure=%q log_bytes=%d",p.Name,p.Started,p.Ready,p.Exited,p.ExitedAt,p.ExitError,p.GatewayFailure,len(p.LogTail))
 	}
 	for _,e:=range report.CollectionErrors { l.t.Logf("Diagnostic collection: %q",e) }
 	raw,err:=json.MarshalIndent(report,"","  ")
@@ -216,4 +230,19 @@ func TestDiagnosticLogTail(t *testing.T) {
 	link:=filepath.Join(dir,"link.log")
 	if err=os.Symlink(path,link);err!=nil { t.Fatal(err) }
 	if _,err=diagnosticLogTail(link);err==nil { t.Fatal("symlink accepted") }
+}
+
+func TestGatewayFailureDiagnostic(t *testing.T) {
+	for _,tc:=range []struct{log,want string}{
+		{"Gateway retiring: ACP prompt failed: rpc_error (code -32603); interrupted work may have side effects. Inspect OpenCode and restart the gateway.","ACP prompt failed: rpc_error (code -32603)"},
+		{"Gateway retiring: ACP prompt timed out; interrupted work may have side effects.","ACP prompt timed out"},
+		{"Gateway retiring: ACP prompt failed: rpc_error (code -32603, provider.rate-limit); interrupted work may have side effects.","ACP prompt failed: rpc_error (code -32603, provider.rate-limit)"},
+		{"Gateway retiring: ACP prompt failed: rpc_error (code -32603, provider.secret); interrupted work may have side effects.",""},
+		{"Gateway retiring: ACP process exited; interrupted work may have side effects.","ACP process exited"},
+		{"Gateway retiring: ACP prompt failed: unknown; interrupted work may have side effects.","ACP prompt failed: unknown"},
+		{"Gateway retiring: ACP prompt failed: rpc_error (code -32603) secret; interrupted work may have side effects.",""},
+		{"raw provider message: rate limit; secret",""},
+	} {
+		if got:=gatewayFailure(tc.log);got!=tc.want{t.Fatalf("diagnostic %q, want %q",got,tc.want)}
+	}
 }
