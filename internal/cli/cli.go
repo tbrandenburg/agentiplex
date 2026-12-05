@@ -139,7 +139,7 @@ func Command()*cobra.Command{
  listMessages.Flags().IntVar(&listLimit,"limit",50,"recent top-level deliveries")
  messages.AddCommand(listMessages,&cobra.Command{Use:"nudge ID",Args:cobra.ExactArgs(1),RunE:func(c *cobra.Command,a []string)error{return print(c,"POST","/api/v1/deliveries/"+url.PathEscape(a[0])+"/nudge",nil)}})
  var remoteStopped bool
-	abandon:=&cobra.Command{Use:"abandon ID DOWNSTREAM_TASK_ID",Short:"Stop monitoring only after verifying remote execution stopped; outcome remains uncertain",Args:cobra.ExactArgs(2),RunE:func(c *cobra.Command,a []string)error{
+	abandon:=&cobra.Command{Use:"abandon ID DOWNSTREAM_TASK_ID",Short:"Release execution reservation only after verifying remote execution stopped; use - for unknown downstream task ID",Args:cobra.ExactArgs(2),RunE:func(c *cobra.Command,a []string)error{
 		if !remoteStopped{return fmt.Errorf("verify remote execution stopped before using --confirm-remote-stopped")}
 		return print(c,"POST","/api/v1/deliveries/"+url.PathEscape(a[0])+"/abandon",map[string]any{"taskId":a[1],"remoteStopped":true})
 	}}

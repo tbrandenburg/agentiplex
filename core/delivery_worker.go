@@ -15,11 +15,16 @@ import (
 func (b *Bus) workSubscriptions() []*nats.Subscription {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	ids:=make([]string,0,len(b.poolConsumers))
-	for id:=range b.poolConsumers{ids=append(ids,id)}
-	sort.Strings(ids)
-	out:=[]*nats.Subscription{b.store.Work}
-	for _,id:=range ids{out=append(out,b.poolConsumers[id])}
+	// Visit independently bounded consumers rather than fetching a backlog
+    // for one busy recipient into the shared worker pool.
+    byName:=make(map[string]*nats.Subscription,len(b.mailboxConsumers)+len(b.poolConsumers))
+    for id,sub:=range b.mailboxConsumers{byName["mailbox:"+id]=sub}
+    for id,sub:=range b.poolConsumers{byName["pool:"+id]=sub}
+    ids:=make([]string,0,len(byName))
+    for id:=range byName{ids=append(ids,id)}
+    sort.Strings(ids)
+    out:=make([]*nats.Subscription,0,len(ids))
+    for _,id:=range ids{out=append(out,byName[id])}
 	return out
 }
 
@@ -31,7 +36,11 @@ func(b *Bus) work(ctx context.Context){
 	defer running.Wait()
 	for ctx.Err()==nil{
 		subs:=b.workSubscriptions()
-		wait:=time.Second
+        if len(subs)==0{
+            select{case<-ctx.Done():return;case<-time.After(100*time.Millisecond):}
+            continue
+        }
+        wait:=time.Second
 		if len(subs)>1{wait=100*time.Millisecond}
 		for _,sub:=range subs{
 			select{case<-ctx.Done():return;case slots<-struct{}{}:}
@@ -88,6 +97,12 @@ func(b *Bus) processWithLease(ctx context.Context,m *nats.Msg){
 func(b *Bus) settle(m *nats.Msg,d *Delivery,state,detail string){
 	if state=="uncertain"{
 		if err:=b.quarantineACP(d);err!=nil{_ = m.NakWithDelay(b.cfg.RetryDelay);return}
+        // ACP already has durable session quarantine. For other adapters,
+        // preserve the capacity reservation independently of terminal outcome.
+        if protocolOf(d.Protocol)!="acp" && d.binding().key()!="" &&
+            (d.State=="attempting"||d.State=="accepted"||d.State=="suspended"){
+            d.CapacityHeld=true
+        }
 	}
 	if err:=b.save(d,state,detail);err!=nil{_ = m.NakWithDelay(b.cfg.RetryDelay);return}
 	if err:=m.AckSync();err!=nil{slog.Warn("delivery acknowledgment failed","id",d.ID)}
@@ -107,7 +122,11 @@ func(b *Bus) laterAfter(m *nats.Msg,d *Delivery,state,detail string,delay time.D
 func(c Config) pollDelay(failures int)time.Duration{
 	delay:=c.TaskPollInterval
 	if delay==0{delay=c.RetryDelay}
-	for i:=0;i<failures&&delay<time.Minute;i++{
+	return boundedBackoff(delay,failures)
+}
+
+func boundedBackoff(delay time.Duration,failures int)time.Duration{
+    for i:=0;i<failures&&delay<time.Minute;i++{
 		delay*=2
 		if delay>time.Minute{delay=time.Minute}
 	}
@@ -141,7 +160,8 @@ func(b *Bus) process(ctx context.Context,m *nats.Msg){
 	if !ready{
 		if busy{_ = m.NakWithDelay(b.cfg.RetryDelay);return}
 		d.Attempts++
-		if d.Attempts>=b.cfg.MaxAttempts{b.settle(m,&d,"failed","no reachable eligible target before send; retry limit reached")}else{b.later(m,&d,"queued","no reachable eligible target before send")}
+		// No external attempt was made: wait durably for availability.
+        b.laterAfter(m,&d,"queued","no reachable eligible target before send; pending",boundedBackoff(b.cfg.RetryDelay,d.Attempts-1))
 		return
 	}
 	// prepareRecipient has already atomically checked capacity and persisted
