@@ -91,7 +91,7 @@ func runDiscussionQuickstart(t *testing.T) {
 	// Readiness is not collaboration evidence. Execute the actual README
 	// send --wait and notes list, including their ordinary readable output.
 	t.Log("README send --wait: ", discussionTopic)
-	verdict, sendErr := commandOutput(dir, 10*time.Minute, l.env, "bash", "-c", "exec "+blocks[4][3])
+	verdict, sendErr := l.observeCommand(dir, 10*time.Minute, l.env, "bash", "-c", "exec "+blocks[4][3])
 	printed, notesErr := commandOutput(dir, 30*time.Second, l.env, "bash", "-c", "exec "+blocks[4][4])
 	writeTeamFile(t, filepath.Join(l.run,"verdict.txt"), string(verdict))
 	writeTeamFile(t, filepath.Join(l.run,"notes.txt"), string(printed))
@@ -143,7 +143,7 @@ func runDiscussionQuickstart(t *testing.T) {
 func runDiscussionContract(l *liveTeam,dir string){
  t:=l.t;t.Helper()
  command:=discussionContractCommand(t)
- out,err:=commandOutput(dir,13*time.Minute,l.env,"bash","-ec","exec "+command)
+ out,err:=l.observeCommand(dir,13*time.Minute,l.env,"bash","-ec","exec "+command)
  t.Logf("Until-done result: %.4000q",out)
  if err!=nil{t.Fatalf("native until-done command: %v",err)}
  var summaries []core.DeliverySummary

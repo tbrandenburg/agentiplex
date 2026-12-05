@@ -12,7 +12,7 @@ configuration or orchestration code is needed.
 
 ## Operating notes
 
-- Use the pinned gateway 0.10.5, OpenCode 2.4.1 and Bun 1.4.4 from the quickstart.
+- Use the pinned gateway 0.10.6, OpenCode 2.4.1 and Bun 1.4.4 from the quickstart.
   Wait for successful readiness, not just preflight. If startup exits, inspect
   the failure and retry the native command only when appropriate.
 - No provider credentials are forwarded. The free model may retain prompts:

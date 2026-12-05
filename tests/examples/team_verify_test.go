@@ -105,7 +105,12 @@ func writeTeamFile(t *testing.T, path, text string) {
 func commandOutput(dir string, seconds time.Duration, env []string, name string, args ...string) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), seconds)
 	defer cancel()
+	return commandOutputContext(ctx,dir,env,name,args...)
+}
+
+func commandOutputContext(ctx context.Context,dir string,env []string,name string,args ...string) ([]byte,error) {
 	cmd := exec.CommandContext(ctx, name, args...)
+	cmd.WaitDelay=2*time.Second
 	cmd.Dir, cmd.Env = dir, env
 	out, err := cmd.CombinedOutput()
 	if ctx.Err() != nil { return out, fmt.Errorf("%s: %w", name, ctx.Err()) }

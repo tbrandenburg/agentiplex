@@ -43,7 +43,7 @@ func (l *liveTeam) contract(ws,base string,seconds int) {
  env=append(env,"AGENTIPLEX_SERVER="+l.api)
  run:=func(command string,deadline time.Duration){
   l.t.Helper()
-  out,err:=commandOutput(l.example,deadline,env,"bash","-ec",command)
+  out,err:=l.observeCommand(l.example,deadline,env,"bash","-ec","exec "+command)
   l.t.Log(string(out))
   if err!=nil{l.t.Fatalf("native contract command failed: %v",err)}
  }
