@@ -138,7 +138,8 @@ case "$1" in
         .security.agent_token_files[$role]=($r+"/mcp.token")' "$root/config.json" > "$root/next.json"
       mv "$root/next.json" "$root/config.json"
     done
-    agentiplexd --config "$root/config.json" > "$root/daemon.log" 2>&1 &
+    # AGENTIPLEX_SERVER is a CLI variable and shadows the daemon server config.
+    env -u AGENTIPLEX_SERVER agentiplexd --config "$root/config.json" > "$root/daemon.log" 2>&1 &
     echo "$!" > "$root/daemon.pid"
     wait_http "Local daemon" "$root/daemon.pid" --cacert "$AGENTIPLEX_CA_FILE" "$AGENTIPLEX_SERVER/readyz"
     wait_http "Daemon through tunnel" "$root/tunnel.pid" "$(read_url "$root/url")/readyz"
