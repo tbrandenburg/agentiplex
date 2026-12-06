@@ -25,7 +25,7 @@ visual explanation, not captured telemetry or proof of runtime behavior.
 
 The static showcase is intended for https://tbrandenburg.github.io/agentiplex/.
 It contains only the illustrative replay; the live observer is disabled in
-production builds. Use the touch-friendly playback controls or Presentation
+production builds. The public UI uses a scoped token-based stylesheet in `src/public.css`, a clickable eight-scene story list and balanced responsive metric grids. Phones default to a readable card overview of the same delivery projection, with a Network map toggle for the original interactive graph. No extra UI framework is required. Use the touch-friendly playback controls or Presentation
 to start the branded film, and Exit film to return. No API requests, model
 credentials or middleware processes are required.
 

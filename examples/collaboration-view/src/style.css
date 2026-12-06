@@ -103,32 +103,3 @@ h1,h2,h3,p{margin:0}h1{font-size:26px;letter-spacing:-.7px}h1 span{color:var(--m
 @media(prefers-reduced-motion:reduce){.message-particle{display:none}.film-card-inner{animation:none}}
 @media(max-width:1000px){.film{padding:16px;gap:12px}.film .workspace{grid-template-columns:1fr}.film .intro h2{font-size:25px}.film .intro p{font-size:16px}.film-header-tag{display:none}.film .activity ol{max-height:230px}.film .graph{height:440px}}
 
-/* Public static site: put replay controls before the graph and provide
-   touch-friendly film controls. CI records the unchanged dev presentation. */
-.public-replay .transport{order:-1}
-.public-replay:not(.presentation) .header{order:-3}
-.public-replay:not(.presentation) .intro{order:-2}
-.public-film-controls{position:fixed;z-index:25;top:max(12px,env(safe-area-inset-top));right:12px;display:flex;gap:8px;padding:5px;border:1px solid var(--border);border-radius:11px;background:var(--panel)}
-.public-film-controls button{min-height:44px}
-.public-replay .brand{min-width:0}
-.public-replay .intro>div:first-child{min-width:0}
-@media(max-width:600px){
-  .public-replay{width:100%;min-width:0;padding:12px;gap:12px;grid-template-columns:minmax(0,1fr)}
-  .public-replay .header{gap:10px}
-  .public-replay .header p{font-size:13px}
-  .public-replay .brand-mark{width:34px;height:40px}
-  .public-replay .header-actions button,.public-replay .transport button{min-height:44px}
-  .public-replay .workspace{min-width:0;grid-template-columns:minmax(0,1fr)}
-  .public-replay .transport{gap:7px;flex-wrap:wrap}
-  .public-replay .transport input{min-width:72px}
-  .public-replay footer{flex-wrap:wrap}
-  .public-replay.film{padding-top:76px}
-  .public-replay .film-card-inner{gap:16px;max-width:100%;min-width:0}
-  .public-replay .film-mark{width:84px;height:94px}
-  .public-replay .film-kicker{font-size:12px;letter-spacing:1.6px}
-  .public-replay .film-card h2{font-size:42px;letter-spacing:-1.5px}
-  .public-replay .film-card .film-tagline{font-size:24px;letter-spacing:-.4px}
-  .public-replay .film-capabilities{font-size:15px;padding:10px 16px}
-  .public-replay .film-url{font-size:15px;overflow-wrap:anywhere}
-  .public-replay .film-disclosure{font-size:11px;left:16px;right:16px;bottom:24px}
-}
