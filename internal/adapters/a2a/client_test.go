@@ -1,6 +1,11 @@
 package a2a
 
 import (
+	"context"
+	"encoding/pem"
+	"net/http"
+	"net/http/httptest"
+	"sync/atomic"
 	"os"
 	"path/filepath"
 	"strings"
@@ -70,5 +75,36 @@ func TestClientMCPKeyCredentialOrigins(t *testing.T) {
 	}
 	if c, err := NewWithCredentials(allowed, time.Second, map[string]string{"https://Agent.example": a}, map[string]string{"https://agent.example:443": b}, ""); err == nil || c != nil {
 		t.Fatal("two credential schemes accepted for one origin")
+	}
+}
+
+func TestMCPKeyRedirectNotFollowed(t *testing.T) {
+	key := strings.Repeat("k", 48)
+	var redirected atomic.Int32
+	other := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		redirected.Add(1)
+		http.Error(w, "unexpected redirect", http.StatusBadRequest)
+	}))
+	defer other.Close()
+	var requests atomic.Int32
+	target := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requests.Add(1)
+		if r.Header.Get("X-MCP-Key") != key || r.Header.Get("Authorization") != "" {
+			t.Error("expected only the configured API key")
+		}
+		http.Redirect(w, r, other.URL, http.StatusFound)
+	}))
+	defer target.Close()
+	dir := t.TempDir()
+	keyFile, caFile := filepath.Join(dir, "key"), filepath.Join(dir, "ca")
+	if err := os.WriteFile(keyFile, []byte(key), 0600); err != nil { t.Fatal(err) }
+	if err := os.WriteFile(caFile, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: target.Certificate().Raw}), 0600); err != nil { t.Fatal(err) }
+	c, err := NewWithCredentials(nil, 5*time.Second, nil, map[string]string{target.URL: keyFile}, caFile)
+	if err != nil { t.Fatal(err) }
+	if _, _, _, err := c.Resolve(context.Background(), target.URL); err == nil {
+		t.Fatal("redirect accepted as an Agent Card")
+	}
+	if requests.Load() != 1 || redirected.Load() != 0 {
+		t.Fatal("redirect was followed or original endpoint was not reached")
 	}
 }
