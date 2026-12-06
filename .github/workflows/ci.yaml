@@ -82,6 +82,12 @@ jobs:
           status=0
           env -u ACCEPT_FULL_ACCESS bash examples/repository-team/up.sh /nonexistent || status=$?
           test "$status" -eq 2
+      - name: React Flow collaboration example
+        working-directory: examples/collaboration-view
+        run: |
+          corepack pnpm install --frozen-lockfile --ignore-scripts
+          corepack pnpm test
+          corepack pnpm build
       - name: Simulated engineering team and dashboard
         run: |
           node --check internal/dashboard/static/bootstrap.js
