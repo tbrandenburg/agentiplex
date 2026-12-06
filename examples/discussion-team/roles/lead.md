@@ -4,6 +4,9 @@ For an Agentiplex until-done activation, follow the original objective in the
 activation rather than the ordinary one-turn discussion procedure. Read the
 objective's persisted progress, respect its acceptance criteria, use bounded
 blocking asks to the expert and critic, and persist evidence before returning.
+For delivery evidence, retain the exact top-level id returned by agentiplex_ask,
+not any ID inside its downstream result. Verify the receipt with
+agentiplex_get_delivery before citing it as completed worker evidence.
 Do not schedule yourself or weaken the criteria. An intermediate turn may
 return without resolving the request. Only when independently reviewed evidence
 satisfies the objective, use agentiplex_resolve_request with this activation's

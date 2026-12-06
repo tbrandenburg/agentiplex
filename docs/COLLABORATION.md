@@ -29,6 +29,18 @@ agentiplex events --follow --after 12 --kind delivery.state
 
 Groups/pools set is an upsert. Members must already be registered. The CLI automatically generates a fresh random idempotency key for each new send, broadcast or dispatch (including until-done) and prints it to stderr before admission. REST and MCP still require a nonempty key. A new CLI invocation without an explicit key is new work, even with identical text. To retry the same intended submission after an ambiguous response, use the printed key with `--idempotency-key KEY` and identical arguments, within the retention window (7 days after completion by default). Repeating the same key and payload returns the same receipt; conflicting payloads are rejected. Keys are scoped to the caller and operation. Never blindly replay uncertain work.
 
+## Delivery identity
+
+Retain the top-level `id` returned by Agentiplex `ask`, `send_message`,
+`broadcast` or `dispatch` for subsequent `get_delivery`, CLI status/wait and
+persistent evidence references. A broadcast parent identifies the fan-out;
+its returned child delivery IDs identify individual workers. A downstream
+protocol's task, context or message ID is not a substitute for the Agentiplex
+receipt ID, and an idempotency key identifies an intended submission rather
+than its delivery record. Verify the referenced delivery's target (or assigned
+agent for a pool), terminal state and actual result before citing it as evidence.
+A completed delivery does not prove that the objective was fulfilled.
+
 ## Recoverable collaboration
 
 Treat persistent shared state as the source of truth and messages as activation

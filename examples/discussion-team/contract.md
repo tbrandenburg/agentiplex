@@ -10,6 +10,16 @@ read-your-writes consistency. No external research or repository changes.
 - Obtain independent critical review and address every blocking finding.
 - Return the recommendation with the actual expert and critic delivery IDs.
 
+## Evidence identity
+For every draftDelivery and reviewDelivery, copy the exact top-level `id` from
+`agentiplex_ask` after `done: true` and `state: completed`. This is the Agentiplex
+delivery receipt ID, not the nested `result` task/context/message ID or the
+idempotency key. Before persisting each checkpoint, look up both receipt IDs
+with `agentiplex_get_delivery` and verify their respective expert/critic targets,
+completed state and nonempty results. Retain the original receipt IDs across
+activations; never reconstruct IDs from worker text. If evidence is missing,
+report the blocker instead of inventing or substituting an ID.
+
 ## Demonstration checkpoint
 The first activation intentionally produces an incomplete draft: ask the expert
 for a recommendation and alternatives without failure recovery, then ask the
