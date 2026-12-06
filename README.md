@@ -1,5 +1,7 @@
 # Agentiplex
 
+![Agentiplex — the communication layer for autonomous AI agent teams](docs/assets/agentiplex-social-preview.jpg)
+
 **Bring your own agents. Build your own organization.**
 
 [![Checks](https://github.com/tbrandenburg/agentiplex/actions/workflows/ci.yaml/badge.svg?branch=main)](https://github.com/tbrandenburg/agentiplex/actions/workflows/ci.yaml)
