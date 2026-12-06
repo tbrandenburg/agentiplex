@@ -1,6 +1,10 @@
 name: 'Examples / Live / Distributed discussion'
 on:
   workflow_dispatch:
+  push:
+    branches: [experiment/distributed-final-validation]
+    paths:
+      - '.github/workflows/distributed-discussion.yaml'
 permissions:
   contents: read
   actions: read
