@@ -105,7 +105,7 @@ engineering demo prerequisites and Chrome (`CHROME_BIN` overrides the executable
 ### Video artifacts
 
 CI also records the actual rendered Chromium viewport, including animated edges,
-using monotonic timestamps at a target capture cadence of 12 fps (actual cadence
+using monotonic timestamps at a target capture cadence of 24 fps (actual cadence
 is recorded). FFmpeg encodes 1920×1080 30 fps H.264 MP4 masters; this resamples the
 capture rather than claiming 30 unique source frames per second. The marketing
 replay is also encoded as a looping 960×540 12 fps GIF. Both are silent. Video
@@ -113,6 +113,6 @@ contact sheets, keyframes extracted from the encoded video and timestamped JSON
 recording reports are included. The marketing replay is illustrative; the live
 video shows the actual six simulator endpoints and a continuous browser through
 the existing driver’s stop/restart/recovery, including stale data and reconnect.
-CI uses runner-provided FFmpeg/ffprobe and Chrome; these are example-only tools.
+CI uses Chrome and installs FFmpeg/ffprobe if missing; these are example-only tools.
 
 Presentation mode is a dedicated branded explainer: enter Presentation and press Space to play/pause, Escape to return. The eight story scenes are bookended by opening and closing titles. Active deliveries use moving particles; queued work stays still. The recording targets 24 capture frames per second, with achieved cadence reported separately from the encoded 30 fps MP4. Live view still uses the original bounded snapshots and events. The marketing film remains explicitly illustrative.

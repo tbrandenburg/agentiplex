@@ -89,8 +89,15 @@ try {
     for(let i=2;i<=8;i++){
       await eventually(()=>evaluate('document.querySelector(".status").textContent==="Scene '+i+' / 8"'),12000);
       assert(await evaluate('document.querySelector(".header-actions").getBoundingClientRect().width===0 && !document.querySelector(".react-flow__controls")'),'Presentation controls visible');
-      if([3,4,5].includes(i))await eventually(()=>evaluate('document.querySelectorAll(".message-particle").length>0'));
-      else assert(await evaluate('document.querySelectorAll(".message-particle").length===0'),'Particles without active delivery');
+      if([3,4,5].includes(i)){
+        await eventually(()=>evaluate('document.querySelectorAll(".message-particle").length>0'));
+        // Confirm an actual particle travels, not merely that the SVG exists.
+        const position='(()=>{const p=document.querySelector(".message-particle circle:nth-child(2)").getBoundingClientRect();return [p.x,p.y]})()';
+        const first=await evaluate(position);
+        await delay(350);
+        const second=await evaluate(position);
+        assert(Math.hypot(first[0]-second[0],first[1]-second[1])>3,'Active particle is not moving');
+      }else assert(await evaluate('document.querySelectorAll(".message-particle").length===0'),'Particles without active delivery');
       recording.mark('scene '+i,{heading:await evaluate('document.querySelector(".intro h2").textContent'),metrics:await evaluate(metrics)});
     }
     await eventually(()=>evaluate('!!document.querySelector(".film-card.closing")'),12000);
