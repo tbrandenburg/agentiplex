@@ -105,6 +105,7 @@ func (l *liveTeam) contract(ws,base string,seconds int) {
  for _,item:=range contract.Criteria{
   if item.Status!="verified"||item.Evidence==""||ids[item.Delivery]{l.t.Fatal("missing distinct criterion evidence",item.ID)}
   ids[item.Delivery]=true
+  l.t.Logf("Verify contract criterion %s: owner=%s delivery=%q",item.ID,item.Owner,boundedDiagnostic(item.Delivery,128))
   d:=teamCLI[core.Delivery](l,"messages","status",item.Delivery)
   if d.Target!=item.Owner||d.State!="completed"||len(d.Result)==0||string(d.Result)=="null"{l.t.Fatal("invalid independent delivery",item.ID)}
   evidence[item.ID]=d
