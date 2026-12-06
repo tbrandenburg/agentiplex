@@ -73,7 +73,13 @@ try {
   await eventually(()=>evaluate(visibleAgents));
   async function capture(name){
     await evaluate('document.fonts.ready.then(()=>true)');
-    await eventually(()=>evaluate('(()=>{const g=document.querySelector(".graph").getBoundingClientRect();const nodes=[...document.querySelectorAll(".agent-card,.hub")].map(e=>e.getBoundingClientRect());return nodes.length===7 && nodes.every(n=>n.width>100 && n.left>=g.left+8 && n.right<=g.right-8 && n.top>=g.top+8 && n.bottom<=g.bottom-8)})()'));
+    try {
+      await eventually(()=>evaluate('(()=>{const g=document.querySelector(".graph").getBoundingClientRect();const nodes=[...document.querySelectorAll(".agent-card,.hub")].map(e=>e.getBoundingClientRect());return nodes.length===7 && nodes.every(n=>n.width>100 && n.left>=g.left+8 && n.right<=g.right-8 && n.top>=g.top+8 && n.bottom<=g.bottom-8)})()'));
+    } catch(error) {
+      const geometry=await evaluate('(()=>{const rect=e=>e.getBoundingClientRect().toJSON();return {graph:rect(document.querySelector(".graph")),nodes:[...document.querySelectorAll(".agent-card,.hub")].map(e=>({label:e.querySelector("strong").textContent,...rect(e)})),transform:document.querySelector(".react-flow__viewport")?.style.transform}})()');
+      await writeFile(join(out,name+'-fit-failure.json'),JSON.stringify(geometry,null,2));
+      throw error;
+    }
     await delay(300);
     const image=await cdp('Page.captureScreenshot',{format:'png',fromSurface:true,captureBeyondViewport:false});
     const bytes=Buffer.from(image.data,'base64');
@@ -88,6 +94,7 @@ try {
   if(phase==='public'){
     assert(await evaluate('!!document.querySelector("main.public-replay") && !document.querySelector(".switch")'),'Production must be replay-only');
     await capture('public-desktop');
+    assert(await evaluate('Array.from(document.querySelectorAll(".react-flow__controls button svg")).length>=3 && Array.from(document.querySelectorAll(".react-flow__controls button svg")).every(e=>e.getBoundingClientRect().width>=10 && e.getBoundingClientRect().height>=10)'),'Graph controls have missing or collapsed icons');
     const desktopAlignment=await evaluate('(()=>{const box=e=>e.getBoundingClientRect();const cards=[...document.querySelectorAll(".agent-card")].map(box).sort((a,b)=>a.y-b.y);const hub=box(document.querySelector(".hub"));const mid=(cards[2].top+cards[2].bottom)/2;return {hubCenterDelta:Math.abs((hub.top+hub.bottom)/2-mid),sceneCount:document.querySelectorAll(".scene-button").length,metricHeights:[...document.querySelectorAll(".metric")].map(e=>box(e).height),panelDelta:Math.abs(box(document.querySelector(".network")).bottom-box(document.querySelector(".activity")).bottom)}})()');
     assert(desktopAlignment.hubCenterDelta<2,'Hub is not vertically centered');
     assert.equal(desktopAlignment.sceneCount,8);

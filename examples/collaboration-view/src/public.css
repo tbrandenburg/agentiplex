@@ -23,7 +23,10 @@
 .public-replay:not(.presentation) .brand h1 span{display:none}
 .public-replay:not(.presentation) .brand p{font-size:13px;line-height:1.45;margin-top:3px}
 .public-replay:not(.presentation) .header-actions{gap:8px;flex-shrink:0;flex-wrap:nowrap}
-.public-replay:not(.presentation) button,.public-replay .repo-link{
+.public-replay:not(.presentation) .header-actions button,
+.public-replay:not(.presentation) .transport button,
+.public-replay:not(.presentation) .map-toggle,
+.public-replay .repo-link{
   border-radius:var(--radius-control);min-height:40px;padding:8px 14px;
   display:inline-flex;align-items:center;justify-content:center;line-height:1.25;
   font-size:13px;font-weight:650;
@@ -60,7 +63,7 @@
 .public-replay:not(.presentation) .panel-title h3{font-size:16px;line-height:1.3}
 .public-replay:not(.presentation) .panel-title span{font-size:11px;color:var(--showcase-muted)}
 .public-replay:not(.presentation) .graph{
-  height:clamp(390px,44vh,540px);
+  height:clamp(440px,44vh,540px);
   background:radial-gradient(ellipse at 50% 50%,#13333d,#0a1c29 72%);
 }
 .public-replay:not(.presentation) .agent-card{background:linear-gradient(145deg,#202e38,#1a242e);border-radius:12px}
@@ -153,3 +156,9 @@
   .public-replay .film-url{font-size:15px;overflow-wrap:anywhere}
   .public-replay .film-disclosure{font-size:11px;left:16px;right:16px;bottom:24px}
 }
+
+/* React Flow zoom controls are not ordinary showcase buttons. */
+.public-replay .graph .react-flow__controls button{width:32px;height:32px;min-height:0;padding:7px;display:grid;place-items:center;border-radius:0;color:var(--text);background:var(--node)}
+.public-replay .graph .react-flow__controls button svg{width:14px;height:14px;max-width:14px;max-height:14px;fill:currentColor}
+.public-replay .graph .react-flow__controls button:first-child{border-radius:8px 8px 0 0}
+.public-replay .graph .react-flow__controls button:last-child{border-radius:0 0 8px 8px}

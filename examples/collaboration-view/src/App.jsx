@@ -105,7 +105,7 @@ function Graph({snapshot,animate,restarting,presentation}) {
   return <ReactFlow key={key} nodes={nodes} edges={edges} nodeTypes={nodeTypes} edgeTypes={edgeTypes}
     colorMode="dark" nodesDraggable={false} nodesConnectable={false} edgesReconnectable={false}
     elementsSelectable={false} deleteKeyCode={null}
-    fitView fitViewOptions={{padding:.22,maxZoom:presentation?1.17:1.04}} minZoom={.12} maxZoom={1.6}>
+    fitView fitViewOptions={{padding:publicReplay&&!presentation?'24px':.22,maxZoom:publicReplay&&!presentation ? 0.78 : presentation ? 1.17 : 1.04}} minZoom={.12} maxZoom={1.6}>
     <Background color="#29404e" gap={24} size={1}/>
     {!presentation&&<Controls showInteractive={false}/>}
   </ReactFlow>;
