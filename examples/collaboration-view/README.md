@@ -81,3 +81,22 @@ JSX and dependency-free JS tests. The dark theme uses the same navy, teal,
 blue and neutral tokens as [the architecture diagram](../../docs/assets/architecture.svg)
 and [social banner](../../docs/assets/agentiplex-social-preview.jpg).
 No new dependency enters the Go middleware or its release image.
+
+## CI visual review
+
+The existing Checks/examples job captures 1920×1080 Chromium screenshots in
+`agentiplex-collaboration-review` (30-day retention). It exercises eight replay
+scenes, presentation mode and the real six-agent engineering demo at the
+queued, post-daemon-restart and recovered checkpoints. JSON snapshots and
+layout measurements accompany screenshots. The real demo uses the same
+original quality delivery ID through all three checkpoints. Each live capture
+opens a fresh observer, so this is not yet a same-browser reconnect test.
+
+To reproduce locally after dependency installation:
+
+```sh
+bash examples/collaboration-view/review.sh /tmp/agentiplex-review
+```
+
+Run from the repository root with ports 5173 and 18080–18086 free, the existing
+engineering demo prerequisites and Chrome (`CHROME_BIN` overrides the executable).
