@@ -312,6 +312,7 @@ Connect MCP hosts to `http://127.0.0.1:8080/mcp`.
 | Example | What it demonstrates |
 | --- | --- |
 | [Distributed discussion](#distributed-discussion-github-actions) | Free, authenticated A2A/MCP collaboration across four independent runners. |
+| [Public A2A](examples/public-a2a/README.md) | Discover and query an independent public A2A endpoint (no model account or API key). |
 | [Native mixed team](examples/mixed-team/README.md) | A2A, ACP and AHP collaboration, authenticated handovers and restart recovery. |
 | [Simulated team](#simulated-team-no-model-or-api-key) | Deterministic communication, persistence and recovery (`make demo-team`). |
 | [Three-agent discussion](#three-real-agents) | Real agents, shared notes and a verdict. |
