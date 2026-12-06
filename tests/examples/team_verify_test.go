@@ -80,8 +80,15 @@ func verifyTeamEvidence(root teamDelivery, deliveries []teamDelivery, state []te
 		}
 	}
 	if !original { return errors.New("original shared objective missing, altered or rewritten") }
-	if !notes["pm"] || !notes["developer"] || (!(workers["tester"] && notes["tester"]) && !(workers["quality"] && notes["quality"])) {
-		return errors.New("missing coordinator, implementer or reviewer notes")
+	var missing []string
+	for _, role := range []string{"pm", "developer"} {
+		if !notes[role] { missing = append(missing, role) }
+	}
+	if !(workers["tester"] && notes["tester"]) && !(workers["quality"] && notes["quality"]) {
+		missing = append(missing, "tester or quality")
+	}
+	if len(missing)>0 {
+		return fmt.Errorf("missing required repository notes: %s (completed workers: %s; observed notes: %s)",strings.Join(missing,", "),strings.Join(sortedTeamIDs(workers),","),strings.Join(sortedTeamIDs(notes),","))
 	}
 	if scenario == "integration" && !(workers["tester"] && workers["quality"] && notes["tester"] && notes["quality"]) {
 		return errors.New("integration requires independent tester and quality findings")

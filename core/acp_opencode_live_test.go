@@ -36,6 +36,15 @@ func TestOpenCodeACPLive(t *testing.T) {
 		}
 	}
 	config := []byte(`{"$schema":"https://opencode.ai/config.json","model":{"providerID":"opencode","model":"big-pickle"}}`)
+	// CI selects a free provider in a separate disposable probe before this
+	// test admits work. All sessions and the restarted runtime use the same config.
+	if path := os.Getenv("AGENTIPLEX_LIVE_ACP_MODEL_CONFIG"); path != "" {
+		config, err = os.ReadFile(path)
+		if err != nil { t.Fatal(err) }
+		var selected struct { Model json.RawMessage }
+		if err := json.Unmarshal(config,&selected); err != nil || len(selected.Model)==0 || string(selected.Model)=="null" { t.Fatal("invalid selected ACP model configuration",err) }
+		t.Logf("Selected native ACP model: %s",selected.Model)
+	}
 	cfg := DefaultConfig()
 	cfg.Storage = filepath.Join(root, "jetstream")
 	cfg.Workers = 1

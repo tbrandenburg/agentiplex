@@ -50,6 +50,7 @@ type liveTeam struct {
 	client *http.Client
 	daemon *liveProcess
 	processes []*liveProcess
+	noteTrace *noteTrace
 }
 
 func newLiveRun(t *testing.T, example string) *liveTeam {
@@ -218,14 +219,26 @@ func (l *liveTeam) startDaemon() {
 
 func (l *liveTeam) configureModel(path string) {
 	l.t.Helper()
-	if *liveModel=="" { return }
-	provider,model,ok:=strings.Cut(*liveModel,"/")
-	if !ok || provider=="" || model=="" { l.t.Fatal("model must be provider/model") }
+	selectedPath:=os.Getenv("AGENTIPLEX_LIVE_ACP_MODEL_CONFIG")
+	if selectedPath=="" && *liveModel=="" { return }
+	if selectedPath!="" && *liveModel!="" { l.t.Fatal("cannot combine selected model configuration and -model") }
 	raw,err:=os.ReadFile(path)
 	if err!=nil { l.t.Fatal(err) }
 	var cfg map[string]any
 	if err=json.Unmarshal(raw,&cfg); err!=nil { l.t.Fatal(err) }
-	cfg["model"]=map[string]string{"providerID":provider,"model":model}
+	if selectedPath!="" {
+		selectedRaw,err:=os.ReadFile(selectedPath)
+		if err!=nil { l.t.Fatal(err) }
+		var selected struct { Model, Providers json.RawMessage }
+		if err=json.Unmarshal(selectedRaw,&selected);err!=nil||len(selected.Model)==0||string(selected.Model)=="null" { l.t.Fatal("invalid selected model configuration",err) }
+		cfg["model"]=selected.Model
+		if len(selected.Providers)>0 { cfg["providers"]=selected.Providers }
+		l.t.Logf("Selected native model: %s",selected.Model)
+	} else {
+		provider,model,ok:=strings.Cut(*liveModel,"/")
+		if !ok || provider=="" || model=="" { l.t.Fatal("model must be provider/model") }
+		cfg["model"]=map[string]string{"providerID":provider,"model":model}
+	}
 	raw,err=json.MarshalIndent(cfg,"","  ")
 	if err!=nil { l.t.Fatal(err) }
 	writeTeamFile(l.t,path,string(raw)+"\n")
@@ -318,8 +331,26 @@ func (l *liveTeam) awaitEvidence(id,namespace,objective string,revision uint64,s
 func (l *liveTeam) repository(scenario,prompt string,seconds int) {
 	defer l.reportFailure("repository",scenario)
 	ws:=filepath.Join(l.run,"workspace")
-	writeTeamFile(l.t,filepath.Join(ws,"opencode.json"),string(l.read("opencode.json")))
-	l.configureModel(filepath.Join(ws,"opencode.json"))
+	config:=filepath.Join(ws,"opencode.json")
+	writeTeamFile(l.t,config,string(l.read("opencode.json")))
+	l.configureModel(config)
+	// Instrument only the disposable failing ordinary scenarios. No change
+	// to production MCP, gateway activity payloads, or contract acceptance.
+	if *liveDiagnosticsDir!="" && (scenario=="docs" || scenario=="defect") {
+		upstream,err:=url.Parse(l.api);if err!=nil { l.t.Fatal(err) }
+		proxy,trace:=startNoteTrace(upstream)
+		l.t.Cleanup(proxy.Close)
+		l.noteTrace=trace
+		raw,err:=os.ReadFile(config);if err!=nil { l.t.Fatal(err) }
+		var native map[string]any
+		if err=json.Unmarshal(raw,&native);err!=nil { l.t.Fatal(err) }
+		mcp,ok:=native["mcp"].(map[string]any);if !ok { l.t.Fatal("missing MCP configuration") }
+		servers,ok:=mcp["servers"].(map[string]any);if !ok { l.t.Fatal("missing MCP servers") }
+		server,ok:=servers["agentiplex"].(map[string]any);if !ok { l.t.Fatal("missing Agentiplex MCP server") }
+		server["url"]=proxy.URL+"/mcp"
+		raw,err=json.MarshalIndent(native,"","  ");if err!=nil { l.t.Fatal(err) }
+		writeTeamFile(l.t,config,string(raw)+"\n")
+	}
 	base:=initTeamFixture(l.t,ws)
 	// Explicit native-role startup opens an ACP session before readiness.
 	// MCP must exist first; then register the five live endpoints.

@@ -20,7 +20,8 @@ import (
 
 // Same running gateways as the ordinary and until-done quickstarts. The
 // observer never delegates, writes progress or supplies an actor's evidence.
-func runDiscussionActors(l *liveTeam,dir string,authenticated bool) {
+func runDiscussionActors(l *liveTeam,dir string,authenticatedProtocol string) {
+	authenticated:=authenticatedProtocol!=""
 	t:=l.t;t.Helper()
 	lines:=discussionActorCommands(t)
 	run:=func(command string,deadline time.Duration)string{
@@ -97,7 +98,7 @@ func runDiscussionActors(l *liveTeam,dir string,authenticated bool) {
 	// Only the generated hex key is interpolated into the retry command.
 	for _,ch:=range strings.TrimPrefix(rootKey,"cli-"){if !strings.ContainsRune("0123456789abcdef",ch){t.Fatal("invalid generated key")}}
 	if commandErr!=nil{
-		if authenticated&&initialACPQuotaBlocked(l,rootKey,objective,initial,prior,output){
+		if authenticatedProtocol=="acp"&&os.Getenv("AGENTIPLEX_LIVE_ACP_MODEL_CONFIG")==""&&initialACPQuotaBlocked(l,rootKey,objective,initial,prior,output){
 			select{case e:=<-watchErr:t.Fatal(e);default:}
 			t.Skip("provider.free-limit: initial native ACP contract blocked by free-model quota; autonomous acceptance NOT verified; uncertain delivery not replayed")
 		}
@@ -156,7 +157,7 @@ func runDiscussionActors(l *liveTeam,dir string,authenticated bool) {
 		if all{break}
 		time.Sleep(250*time.Millisecond)
 	}
-	if err:=verifyDiscussionActorReceipts(current,deliveries,*objective.Value,rootKey,authenticated);err!=nil{t.Fatal(err)}
+	if err:=verifyDiscussionActorReceipts(current,deliveries,*objective.Value,rootKey,authenticatedProtocol);err!=nil{t.Fatal(err)}
 	var final core.StateEntry
 	if err:=l.get(l.api+"/api/v1/state/discussion-actors/contract",&final);err!=nil || final.Value==nil || final.Revision!=revision{t.Fatal("closed contract rewritten",err)}
 	closed,err:=parseDiscussionActorMarkdown(*final.Value)
@@ -168,7 +169,7 @@ func runDiscussionActors(l *liveTeam,dir string,authenticated bool) {
 	var after []core.DeliverySummary
 	if err:=l.get(l.api+"/api/v1/deliveries?limit=100",&after);err!=nil || len(after)!=len(prior)+len(deliveries){t.Fatal("reattachment created additional work",err)}
 	if err:=l.get(l.api+"/api/v1/state/discussion-actors/contract",&unchanged);err!=nil || unchanged.Revision!=revision || unchanged.Value==nil || *unchanged.Value!=*final.Value{t.Fatal("closed contract changed after reattachment",err)}
-	if authenticated{t.Log("PASS: all native ACP handover receipts carry the authenticated sending actor; no A2A gateways")}
+	if authenticated{t.Logf("PASS: all %s handover receipts carry the authenticated sending actor",authenticatedProtocol)}
 	t.Log("PASS: observed evidence-backed Markdown checkboxes, direct ownership handovers, missing recovery rejection, revised draft and independent acceptance; no orchestration or middleware continuation.")
 }
 

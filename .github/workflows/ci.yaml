@@ -78,6 +78,7 @@ jobs:
       - name: Check shell syntax and full-access opt-in
         run: |
           git ls-files -z '*.sh' | xargs -0 -r -n 1 bash -n
+          bash tests/mixedactor/free-provider_test.sh
           status=0
           env -u ACCEPT_FULL_ACCESS bash examples/repository-team/up.sh /nonexistent || status=$?
           test "$status" -eq 2

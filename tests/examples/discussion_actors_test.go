@@ -265,7 +265,8 @@ func verifyDiscussionActorTransition(old, next discussionActorContract) error {
 	return nil
 }
 
-func verifyDiscussionActorReceipts(a discussionActorContract, deliveries []core.Delivery, objective, rootKey string, authenticated bool) error {
+func verifyDiscussionActorReceipts(a discussionActorContract, deliveries []core.Delivery, objective, rootKey, authenticatedProtocol string) error {
+	authenticated:=authenticatedProtocol!=""
 	if len(deliveries)!=len(a.Handoffs)+1 {return fmt.Errorf("extra or missing ordinary deliveries")}
 	type receipt struct{target,text,caller string}
 	expected:=map[string]receipt{
@@ -280,7 +281,7 @@ func verifyDiscussionActorReceipts(a discussionActorContract, deliveries []core.
 	}
 	for _,d:=range deliveries {
 		w,ok:=expected[d.ID]
-		if !ok || d.Target!=w.target || d.Text!=w.text || d.Caller!=w.caller || (authenticated && d.Protocol!="acp") || d.Kind!="" || d.ParentID!="" || d.Follow!=nil ||
+		if !ok || d.Target!=w.target || d.Text!=w.text || d.Caller!=w.caller || (authenticated && d.Protocol!=authenticatedProtocol) || d.Kind!="" || d.ParentID!="" || d.Follow!=nil ||
 			d.State!="completed" || !(teamDelivery{Result:d.Result}).hasResult(){
 			return fmt.Errorf("invalid direct delivery: %s %s %s",d.ID,d.Target,d.State)
 		}
@@ -360,7 +361,7 @@ func TestDiscussionActorContractTransitions(t *testing.T) {
 	for _,h:=range closed.Handoffs{
 		ds=append(ds,core.Delivery{ID:discussionActorID(fmt.Sprintf("discussion-actors-handoff-%d",h.Seq)),Target:h.To,Text:discussionActorText(h.Seq),State:"completed",Result:result})
 	}
-	if err:=verifyDiscussionActorReceipts(closed,ds,objective,"discussion-actors-1",false);err!=nil{t.Fatal(err)}
+	if err:=verifyDiscussionActorReceipts(closed,ds,objective,"discussion-actors-1","");err!=nil{t.Fatal(err)}
 	// Authenticated receipts must match both the server-set caller and the
 	// caller-scoped key; a claimed role or a valid but different token fails.
 	auth:=append([]core.Delivery(nil),ds...)
@@ -369,11 +370,11 @@ func TestDiscussionActorContractTransitions(t *testing.T) {
 		auth[i+1].Caller=h.From
 		auth[i+1].ID=fmt.Sprintf("%x",sha256.Sum256([]byte(h.From+"\x00"+fmt.Sprintf("discussion-actors-handoff-%d",h.Seq))))
 	}
-	if err:=verifyDiscussionActorReceipts(closed,auth,objective,"discussion-actors-1",true);err!=nil{t.Fatal(err)}
+	if err:=verifyDiscussionActorReceipts(closed,auth,objective,"discussion-actors-1","acp");err!=nil{t.Fatal(err)}
 	auth[1].Caller="critic"
-	if verifyDiscussionActorReceipts(closed,auth,objective,"discussion-actors-1",true)==nil{t.Fatal("accepted wrong authenticated caller")}
+	if verifyDiscussionActorReceipts(closed,auth,objective,"discussion-actors-1","acp")==nil{t.Fatal("accepted wrong authenticated caller")}
 	ds[1].State="uncertain"
-	if verifyDiscussionActorReceipts(closed,ds,objective,"discussion-actors-1",false)==nil{t.Fatal("accepted uncertain receipt")}
+	if verifyDiscussionActorReceipts(closed,ds,objective,"discussion-actors-1","")==nil{t.Fatal("accepted uncertain receipt")}
 	ds[1].State="completed";ds[1].ID=ds[0].ID
-	if verifyDiscussionActorReceipts(closed,ds,objective,"discussion-actors-1",false)==nil{t.Fatal("accepted duplicate receipt")}
+	if verifyDiscussionActorReceipts(closed,ds,objective,"discussion-actors-1","")==nil{t.Fatal("accepted duplicate receipt")}
 }

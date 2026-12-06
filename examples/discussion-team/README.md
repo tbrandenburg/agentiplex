@@ -78,6 +78,47 @@ target/text/key (discussion-actors-handoff-N) using ordinary send. Never blindly
 replay uncertain work. No automatic wakeup or middleware-managed ownership is
 promised. This is methodology-level evidence, not full Jarvis/Syspilot parity.
 
+## Distributed discussion (manual experiment)
+
+From a public repository or fork containing this workflow, enable GitHub
+Actions, then select **Examples / Live / Distributed discussion** and
+**Run workflow**. No repository secrets, provider account or subscription
+are required. Use only the committed synthetic actor-owned contract.
+
+The workflow builds Agentiplex from the selected ref and starts one daemon
+runner and three independent OpenCode/A2A runners (lead, expert, critic).
+An initial isolated native probe prefers OpenCode `big-pickle`, falling
+back to anonymous Kilo `nvidia/nemotron-3.5-super-vl:free` only on confirmed
+quota/rate limits. The selected provider stays fixed; unavailable inference
+or later execution errors fail the run rather than retrying uncertain work
+or switching to paid models.
+
+Temporary Cloudflare Quick Tunnels carry A2A JSON-RPC and MCP JSON responses.
+The gateway itself stays on loopback behind a bearer-checking, restricted
+test proxy which rewrites its advertised card URL. The daemon uses its normal
+TLS and per-agent authentication. Same-run artifacts exchange public URLs
+and RSA-OAEP-encrypted random agent credentials; the decryption key and
+operator credential stay on the hub runner. Agents receive no repository
+write credentials. Cloudflare terminates public TLS: this is **not a private
+network or production deployment**. Read-only runtime policies are not an OS
+sandbox. Do not send private data or expose privileged agents. SSE through
+Quick Tunnels is unsupported; the contract observer watches state locally.
+
+Inspect the hub job log for the existing actor-owned verification: all five
+criteria, actual evidence, rejection and correction, authenticated A2A
+handover receipts, and idempotent reattachment. The observer never schedules
+handoffs. The [successful experiment](https://github.com/tbrandenburg/agentiplex/actions/runs/47563885932)
+selected Kilo and passed in 152 seconds of contract observation. This
+verifies a single synthetic contract, not arbitrary team autonomy,
+concurrent contracts, crash recovery across hosts or throughput scaling.
+
+All jobs have time limits and disposable storage. Endpoint/encrypted
+credential and outcome artifacts expire after one day. Start a fresh run
+(or rerun all jobs, not failed jobs alone) after a failure, because
+rendezvous artifacts and processes belong to one run attempt.
+Free providers and tunnels are best-effort services; availability and
+public-runner usage limits may change.
+
 ## Verification
 
 The [dedicated workflow](../../.github/workflows/discussion-quickstart.yaml)

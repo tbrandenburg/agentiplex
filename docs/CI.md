@@ -11,6 +11,7 @@ The Actions sidebar uses the following categories. Workflow filenames and existi
 | [Examples / Live / Native ACP](../.github/workflows/native-acp-live.yaml) | Native ACP | Real session recall and authenticated scripted collaboration | Relevant PR / main / manual |
 | [Examples / Live / Native AHP](../.github/workflows/native-ahp-live.yaml) | Native AHP | Interop, daemon/fault recovery, scripted Pi MCP collaboration; optional real Pi inference | Relevant PR / main; live inference manual-only |
 | [Examples / Live / Mixed Protocol](../.github/workflows/mixed-protocol-live.yaml) | Mixed execution | Mandatory deterministic authenticated A2A/ACP/AHP contract; optional real-model contract | Relevant PR / main; live inference manual-only |
+| [Examples / Live / Distributed discussion](../.github/workflows/distributed-discussion.yaml) | Manual experiment | Existing actor-owned contract on independent GitHub-hosted A2A agents; free inference and authenticated MCP | Manual only; [reproduction guide](../examples/discussion-team/README.md#distributed-discussion-manual-experiment) |
 | [Release](../.github/workflows/release.yaml) | Publication | Tagged, checked native binaries, Helm packages, OCI image and GitHub release | Version tags only |
 
 Use `Examples / Live / <scenario>` for example workflows. Deterministic regressions remain mandatory in Checks or their dedicated workflow, never behind model availability. Do not rename required status contexts (including Checks / test) without coordinating repository protection rules.
@@ -18,6 +19,36 @@ Use `Examples / Live / <scenario>` for example workflows. Deterministic regressi
 ## Contract verification
 
 `make contract-check` exercises native until-done lifecycle tests with the real embedded broker and deterministic A2A agents, independent of model availability.
+
+All OpenCode-based real-inference workflows (quickstart, native ACP, repository
+engineering, hybrid autonomous, distributed discussion and the mixed ACP actor)
+share `tests/mixedactor/free-provider.sh`. Before admitting work, CI uses the same
+isolated native ACP probe: prefer OpenCode `big-pickle`, try anonymous Kilo
+`nvidia/nemotron-3.5-super-vl:free` only after a structured quota or rate-limit
+result. If neither eligible probe succeeds, the run fails as NOT VERIFIED
+before starting the team. The selected provider stays fixed for the entire
+run; later runtime or acceptance failures are not retried or skipped. The
+quickstart executes the original README commands with the selected model
+in its disposable workspace; the committed configuration remains OpenCode.
+Both native ACP live tests use the same selected model configuration, including
+across runtime restart. The scripted native ACP identity test remains independent
+of any external provider. Repository and hybrid jobs apply only the selected
+model/provider to their private workspace configurations. The mixed live
+harness shares selection while retaining its pre-existing explicit NOT VERIFIED
+skip on both confirmed limits; its A2A architect and native Pi reviewer still
+require the separate Kilo tool round-trip probe. Standalone native Pi/AHP uses
+Kilo directly, not OpenCode, and retains its own probe.
+
+From the repository root, with the pinned OpenCode runtime, Go and jq:
+```sh
+provider=$(bash tests/mixedactor/free-provider.sh select)
+bash tests/mixedactor/free-provider.sh configure "$provider" examples/discussion-team/workspace/opencode.json > /tmp/selected-opencode.json
+```
+The script prints the selected provider to stdout, probe diagnostics to stderr,
+and a `provider` output when invoked in Actions. Exit 75 means both isolated
+native probes confirmed quota/rate limits; other failures do not select a
+fallback. Configuration output is separate from the input; never redirect
+onto the same file. Use only a disposable workspace and synthetic inputs.
 
 The three-agent quickstart also runs the documented until-done command with the same three agents, checks a recorded incomplete checkpoint and distinct revised review evidence, then checks explicit resolution. No inactivity nudge or orchestration script is required.
 
@@ -46,3 +77,10 @@ log tail, and any recognized gateway retirement diagnostic. A generic ACP
 JSON-RPC error code (such as -32603) does not identify a provider quota failure.
 Inspect the durable deliveries before any retry: the observer never cancels,
 replays or restarts accepted work. CI reruns use fresh disposable state.
+
+For synthetic repository docs/defect failures, the CI observer temporarily
+forwards loopback MCP through a test-only HTTP boundary and records only
+allowlisted note topic/attempt/outcome counters. It does not publish notes,
+modify tool responses, record arguments or reasoning, or infer actor identity
+from a topic. This diagnostic separates absent calls from observed tool errors;
+acceptance still requires the original durable notes and workspace checks.

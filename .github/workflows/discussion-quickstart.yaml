@@ -6,6 +6,7 @@ on:
       - 'README.md'
       - 'examples/discussion-team/**'
       - 'tests/examples/**'
+      - 'tests/mixedactor/**'
       - 'core/**'
       - 'cmd/**'
       - 'internal/**'
@@ -48,13 +49,22 @@ jobs:
           test "$(opencode --version)" = 'opencode v2.4.1'
           test "$(opencode-a2a-lite --version)" = '0.10.6'
           test "$(bun --version)" = '1.4.4'
+      - name: Select free inference before admitting work
+        id: provider
+        run: bash tests/mixedactor/free-provider.sh select
       - name: Execute ordinary, until-done and actor-owned README commands with three real read-only agents
+        env:
+          FREE_PROVIDER: ${{ steps.provider.outputs.provider }}
         shell: bash
         run: |
           home=$(mktemp -d)
           diagnostics="$RUNNER_TEMP/discussion-quickstart-diagnostics"
           mkdir -m 700 "$diagnostics"
-          trap 'rm -rf "$home"' EXIT
+          config=examples/discussion-team/workspace/opencode.json
+          cp "$config" "$home/original-opencode.json"
+          trap 'cp "$home/original-opencode.json" "$config"; rm -rf "$home"' EXIT
+          bash tests/mixedactor/free-provider.sh configure "$FREE_PROVIDER" "$home/original-opencode.json" > "$config"
+          echo "Running exact README commands with selected free provider: $FREE_PROVIDER"
           env -i PATH="$PATH" HOME="$home" LANG=C.UTF-8 USER="$(id -un)" \
             GOMODCACHE="$(go env GOMODCACHE)" GOCACHE="$(go env GOCACHE)" \
             go test -count=1 -v -timeout 50m ./tests/examples -run '^TestLiveTeam$' -args -live discussion -diagnostics-dir "$diagnostics"

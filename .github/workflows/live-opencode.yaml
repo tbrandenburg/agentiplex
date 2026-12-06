@@ -6,6 +6,7 @@ on:
       - 'examples/autonomous-team/**'
       - 'examples/repository-team/**'
       - 'tests/examples/**'
+      - 'tests/mixedactor/**'
       - 'internal/adapters/**'
       - 'internal/api/**'
       - 'internal/daemon/**'
@@ -25,9 +26,6 @@ concurrency:
   cancel-in-progress: true
 jobs:
   hybrid-free-model:
-    env:
-      # CI pins the free model; the checks otherwise use the OpenCode default.
-      CI_MODEL: opencode/big-pickle
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
@@ -59,7 +57,12 @@ jobs:
           env -i PATH="$PATH" HOME="$home" LANG=C.UTF-8 USER="$(id -un)" \
             GOMODCACHE="$(go env GOMODCACHE)" GOCACHE="$(go env GOCACHE)" \
             make repository-provision-check
+      - name: Select free inference before admitting work
+        id: provider
+        run: bash tests/mixedactor/free-provider.sh select
       - name: Credential-free live hybrid acceptance
+        env:
+          FREE_PROVIDER: ${{ steps.provider.outputs.provider }}
         shell: bash
         run: |
           # No credential forwarding; isolate the test from ambient keys
@@ -68,9 +71,12 @@ jobs:
           diagnostics="$RUNNER_TEMP/hybrid-team-diagnostics"
           mkdir -m 700 "$diagnostics"
           trap 'rm -rf "$home"' EXIT
+          config="$home/model.json"
+          printf '{}\n' | bash tests/mixedactor/free-provider.sh configure "$FREE_PROVIDER" /dev/stdin > "$config"
           env -i PATH="$PATH" HOME="$home" LANG=C.UTF-8 USER="$(id -un)" \
             GOMODCACHE="$(go env GOMODCACHE)" GOCACHE="$(go env GOCACHE)" \
-            make live-check MODEL="$CI_MODEL" LIVE_ARGS="-prompt-timeout 10m -seconds 900 -diagnostics-dir '$diagnostics'"
+            AGENTIPLEX_LIVE_ACP_MODEL_CONFIG="$config" \
+            make live-check LIVE_ARGS="-prompt-timeout 10m -seconds 900 -diagnostics-dir '$diagnostics'"
       - name: Retain synthetic failure diagnostics
         if: failure()
         uses: actions/upload-artifact@v4
