@@ -103,12 +103,12 @@
   <text class="small" x="870" y="390">Read-only</text>
   <path class="mcp" d="M787 397 V422 H870"/>
   <path class="mcp" d="M870 422 H14 V150 H275" marker-end="url(#mcp-arrow)"/>
-  <text class="label teal" x="500" y="446">MCP / HTTP · PM blocking asks; ordinary workers report notes</text>
-  <path class="rail" d="M118 454 V475" marker-end="url(#rail-arrow)"/>
-  <path class="rail" d="M306 454 V475" marker-end="url(#rail-arrow)"/>
-  <path class="rail" d="M494 454 V475" marker-end="url(#rail-arrow)"/>
-  <path class="rail" d="M682 454 V475" marker-end="url(#rail-arrow)"/>
-  <path class="rail" d="M870 454 V475" marker-end="url(#rail-arrow)"/>
+  <text class="label teal" x="500" y="538">MCP / HTTP · PM blocking asks; ordinary workers report notes</text>
+  <path class="rail" d="M118 397 V475" marker-end="url(#rail-arrow)"/>
+  <path class="rail" d="M306 397 V475" marker-end="url(#rail-arrow)"/>
+  <path class="rail" d="M494 397 V475" marker-end="url(#rail-arrow)"/>
+  <path class="rail" d="M682 397 V475" marker-end="url(#rail-arrow)"/>
+  <path class="rail" d="M870 397 V475" marker-end="url(#rail-arrow)"/>
   <rect class="node" x="40" y="475" width="920" height="52" rx="8"/>
   <text class="label" x="500" y="496.5">Shared Git workspace</text>
   <text class="sub" x="500" y="515.5">Source · Patch · Tests · Git history</text>
