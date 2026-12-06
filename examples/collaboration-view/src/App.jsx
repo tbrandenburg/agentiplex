@@ -20,7 +20,7 @@ function Hub({data}) {
 function Target({data}) {
   const {target,side}=data;
   const {agent,counts,tone}=target;
-  return <div className={'target '+tone}>
+  return <div className={'agent-card '+tone}>
     <Handle type="target" position={side==='left'?Position.Right:Position.Left} isConnectable={false}/>
     <div className="node-top"><span className={'protocol '+(agent?.protocol==='A2A'?'a2a':'neutral')}>{agent?.protocol || target.type}</span>
       <span className="state-dot" style={{background:colors[tone]}}/></div>
@@ -58,9 +58,9 @@ function Graph({snapshot,animate,restarting}) {
   // Refit on a changed roster, not on each event.
   const key=nodes.map(n=>n.id).join('|');
   return <ReactFlow key={key} nodes={nodes} edges={edges} nodeTypes={nodeTypes}
-    nodesDraggable={false} nodesConnectable={false} edgesReconnectable={false}
+    colorMode="dark" nodesDraggable={false} nodesConnectable={false} edgesReconnectable={false}
     elementsSelectable={false} deleteKeyCode={null}
-    fitView fitViewOptions={{padding:.17}} minZoom={.12} maxZoom={1.6}>
+    fitView fitViewOptions={{padding:.22}} minZoom={.12} maxZoom={1.6}>
     <Background color="#29404e" gap={24} size={1}/>
     <Controls showInteractive={false}/>
   </ReactFlow>;

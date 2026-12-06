@@ -56,7 +56,7 @@ try {
     if(result.exceptionDetails)throw new Error(result.exceptionDetails.exception?.description||result.exceptionDetails.text);
     return result.result.value;
   }
-  const visibleAgents='document.querySelectorAll(".target").length===6 && document.querySelectorAll(".hub").length===1';
+  const visibleAgents='document.querySelectorAll(".agent-card").length===6 && document.querySelectorAll(".hub").length===1';
   const click=label=>evaluate('[...document.querySelectorAll("button")].find(b=>b.textContent.trim()==='+JSON.stringify(label)+')?.click()');
   const metrics='Object.fromEntries([...document.querySelectorAll(".metric")].map(e=>[e.querySelector("small").textContent,Number(e.querySelector("strong").textContent)]))';
   await cdp('Emulation.setDeviceMetricsOverride',{width:1920,height:1080,deviceScaleFactor:1,mobile:false});
@@ -64,13 +64,13 @@ try {
   await eventually(()=>evaluate(visibleAgents));
   async function capture(name){
     await evaluate('document.fonts.ready.then(()=>true)');
-    await eventually(()=>evaluate('(()=>{const g=document.querySelector(".graph").getBoundingClientRect();const nodes=[...document.querySelectorAll(".target,.hub")].map(e=>e.getBoundingClientRect());return nodes.length===7 && nodes.every(n=>n.width>100 && n.left>=g.left-2 && n.right<=g.right+2 && n.top>=g.top-2 && n.bottom<=g.bottom+2)})()'));
+    await eventually(()=>evaluate('(()=>{const g=document.querySelector(".graph").getBoundingClientRect();const nodes=[...document.querySelectorAll(".agent-card,.hub")].map(e=>e.getBoundingClientRect());return nodes.length===7 && nodes.every(n=>n.width>100 && n.left>=g.left-2 && n.right<=g.right+2 && n.top>=g.top-2 && n.bottom<=g.bottom+2)})()'));
     await delay(300);
     const image=await cdp('Page.captureScreenshot',{format:'png',fromSurface:true,captureBeyondViewport:false});
     const bytes=Buffer.from(image.data,'base64');
     assert.equal(bytes.readUInt32BE(16),1920);assert.equal(bytes.readUInt32BE(20),1080);
     await writeFile(join(out,name+'.png'),bytes);
-    const layout=await evaluate('(()=>{const box=e=>{const r=e.getBoundingClientRect();return {x:r.x,y:r.y,width:r.width,height:r.height,bottom:r.bottom}};return {viewport:[innerWidth,innerHeight],pageHeight:document.documentElement.scrollHeight,heading:document.querySelector("h2").textContent,metrics:'+metrics+',graph:box(document.querySelector(".graph")),nodes:[...document.querySelectorAll(".target,.hub")].map(e=>({label:e.querySelector("strong").textContent,...box(e)})),edges:document.querySelectorAll(".react-flow__edge").length,legend:box(document.querySelector(".legend")),timeline:box(document.querySelector(".activity")),status:document.querySelector(".status").innerText}})()');
+    const layout=await evaluate('(()=>{const box=e=>{const r=e.getBoundingClientRect();return {x:r.x,y:r.y,width:r.width,height:r.height,bottom:r.bottom}};return {viewport:[innerWidth,innerHeight],pageHeight:document.documentElement.scrollHeight,heading:document.querySelector("h2").textContent,metrics:'+metrics+',graph:box(document.querySelector(".graph")),nodes:[...document.querySelectorAll(".agent-card,.hub")].map(e=>({label:e.querySelector("strong").textContent,...box(e)})),edges:document.querySelectorAll(".react-flow__edge").length,legend:box(document.querySelector(".legend")),timeline:box(document.querySelector(".activity")),status:document.querySelector(".status").innerText}})()');
     notes.push({file:name+'.png',...layout});
     console.log('Captured '+name+'.png',JSON.stringify(layout.metrics));
   }
