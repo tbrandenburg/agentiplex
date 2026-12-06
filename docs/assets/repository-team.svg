@@ -1,0 +1,116 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="570" viewBox="0 0 1000 570" role="img" aria-labelledby="title desc">
+  <title id="title">Repository engineering team</title>
+  <desc id="desc">Five real OpenCode agents use local A2A gateways, ACP and MCP to collaborate on one disposable Git workspace. Developer and tester have full access; the others are read-only by policy.</desc>
+  <style>
+    svg { --bg:#ffffff; --panel:#f6f8fa; --node:#ffffff; --line:#64748b; --text:#172033; --muted:#475569; --blue:#174ea6; --blue-bg:#eaf2ff; --teal:#08675e; --teal-bg:#e5f6f2; --purple:#7040a0; --purple-bg:#f3eafa; --orange:#9a4c08; --orange-bg:#fff3e4; }
+    @media (prefers-color-scheme: dark) {
+      svg { --bg:#0d1117; --panel:#161b22; --node:#21262d; --line:#8293aa; --text:#e6edf3; --muted:#aebdce; --blue:#8eb8ff; --blue-bg:#182c49; --teal:#74ddc6; --teal-bg:#14352f; --purple:#d5b1ff; --purple-bg:#352448; --orange:#ffc078; --orange-bg:#392918; }
+    }
+    text { font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; fill:var(--text); text-anchor:middle; }
+    .surface { fill:var(--bg); } .panel { fill:var(--panel); stroke:var(--line); stroke-width:1.4; }
+    .node { fill:var(--node); stroke:var(--line); stroke-width:1.4; }
+    .heading { font-size:22px; font-weight:650; } .label { font-size:17px; font-weight:600; }
+    .sub { font-size:14px; fill:var(--muted); } .small { font-size:13px; }
+    .blue { fill:var(--blue); } .teal { fill:var(--teal); } .purple { fill:var(--purple); } .orange { fill:var(--orange); }
+    .blue-node { fill:var(--blue-bg); stroke:var(--blue); stroke-width:1.5; }
+    .teal-node { fill:var(--teal-bg); stroke:var(--teal); stroke-width:1.5; }
+    .purple-node { fill:var(--purple-bg); stroke:var(--purple); stroke-width:1.5; }
+    .orange-node { fill:var(--orange-bg); stroke:var(--orange); stroke-width:1.5; }
+    .rail,.a2a,.mcp,.acp,.ahp,.logical,.rework,.life { fill:none; stroke-width:1.9; stroke-linejoin:round; }
+    .rail { stroke:var(--line); } .a2a { stroke:var(--blue); } .mcp { stroke:var(--teal); stroke-dasharray:6 4; }
+    .acp,.ahp { stroke:var(--purple); } .logical { stroke:var(--blue); } .rework { stroke:var(--orange); }
+    .life { stroke:var(--line); stroke-dasharray:4 4; opacity:.65; }
+  </style>
+  <defs>
+    <marker id="rail-arrow" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto-start-reverse"><path fill="var(--line)" d="M0 0 L7 3.5 L0 7 Z"/></marker>
+    <marker id="a2a-arrow" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto-start-reverse"><path fill="var(--blue)" d="M0 0 L7 3.5 L0 7 Z"/></marker>
+    <marker id="mcp-arrow" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto-start-reverse"><path fill="var(--teal)" d="M0 0 L7 3.5 L0 7 Z"/></marker>
+    <marker id="acp-arrow" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto-start-reverse"><path fill="var(--purple)" d="M0 0 L7 3.5 L0 7 Z"/></marker>
+    <marker id="ahp-arrow" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto-start-reverse"><path fill="var(--purple)" d="M0 0 L7 3.5 L0 7 Z"/></marker>
+    <marker id="logical-arrow" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto-start-reverse"><path fill="var(--blue)" d="M0 0 L7 3.5 L0 7 Z"/></marker>
+    <marker id="rework-arrow" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto-start-reverse"><path fill="var(--orange)" d="M0 0 L7 3.5 L0 7 Z"/></marker>
+  </defs>
+  <rect class="surface" x="0" y="0" width="1000" height="570" rx="14"/>
+  <text class="heading" x="500" y="29">Repository engineering team</text>
+  <text class="sub" x="500" y="51">Five real agents · Shared disposable Git workspace · Trusted-local HTTP</text>
+  <rect class="node" x="310" y="65" width="380" height="34" rx="8"/>
+  <text class="label" x="500" y="87">Operator · One objective</text>
+  <path class="rail" d="M500 99 V116" marker-end="url(#rail-arrow)"/>
+  <rect class="teal-node" x="275" y="116" width="450" height="68" rx="8"/>
+  <text class="label" x="500" y="136">agentiplexd</text>
+  <text class="sub" x="500" y="155">HTTP :19080 · Embedded NATS JetStream</text>
+  <text class="sub" x="500" y="174">Approved objective · Shared notes</text>
+  <path class="a2a" d="M500 184 V220 H118 M500 220 H870"/>
+  <text class="label blue" x="500" y="208">A2A / HTTP · task delivery</text>
+  <path class="a2a" d="M118 220 V252" marker-end="url(#a2a-arrow)"/>
+  <rect class="panel" x="30" y="252" width="176" height="145" rx="8"/>
+  <text class="label" x="118" y="273">PM</text>
+  <rect class="blue-node" x="38" y="284" width="160" height="36" rx="8"/>
+  <text class="label" x="118" y="297.5">Gateway</text>
+  <text class="sub" x="118" y="316.5">:19081</text>
+  <path class="acp" d="M118 320 V346" marker-start="url(#acp-arrow)" marker-end="url(#acp-arrow)"/>
+  <text class="small purple" x="126" y="337" style="text-anchor:start">ACP</text>
+  <rect class="teal-node" x="38" y="346" width="160" height="28" rx="8"/>
+  <text class="label" x="118" y="365">OpenCode</text>
+  <text class="small" x="118" y="390">Read-only coordinator</text>
+  <path class="mcp" d="M35 397 V422 H118"/>
+  <path class="a2a" d="M306 220 V252" marker-end="url(#a2a-arrow)"/>
+  <rect class="panel" x="218" y="252" width="176" height="145" rx="8"/>
+  <text class="label" x="306" y="273">Architect</text>
+  <rect class="blue-node" x="226" y="284" width="160" height="36" rx="8"/>
+  <text class="label" x="306" y="297.5">Gateway</text>
+  <text class="sub" x="306" y="316.5">:19082</text>
+  <path class="acp" d="M306 320 V346" marker-start="url(#acp-arrow)" marker-end="url(#acp-arrow)"/>
+  <text class="small purple" x="314" y="337" style="text-anchor:start">ACP</text>
+  <rect class="teal-node" x="226" y="346" width="160" height="28" rx="8"/>
+  <text class="label" x="306" y="365">OpenCode</text>
+  <text class="small" x="306" y="390">Read-only</text>
+  <path class="mcp" d="M223 397 V422 H306"/>
+  <path class="a2a" d="M494 220 V252" marker-end="url(#a2a-arrow)"/>
+  <rect class="panel" x="406" y="252" width="176" height="145" rx="8"/>
+  <text class="label" x="494" y="273">Developer</text>
+  <rect class="blue-node" x="414" y="284" width="160" height="36" rx="8"/>
+  <text class="label" x="494" y="297.5">Gateway</text>
+  <text class="sub" x="494" y="316.5">:19083</text>
+  <path class="acp" d="M494 320 V346" marker-start="url(#acp-arrow)" marker-end="url(#acp-arrow)"/>
+  <text class="small purple" x="502" y="337" style="text-anchor:start">ACP</text>
+  <rect class="teal-node" x="414" y="346" width="160" height="28" rx="8"/>
+  <text class="label" x="494" y="365">OpenCode</text>
+  <text class="small" x="494" y="390">Full access</text>
+  <path class="mcp" d="M411 397 V422 H494"/>
+  <path class="a2a" d="M682 220 V252" marker-end="url(#a2a-arrow)"/>
+  <rect class="panel" x="594" y="252" width="176" height="145" rx="8"/>
+  <text class="label" x="682" y="273">Tester</text>
+  <rect class="blue-node" x="602" y="284" width="160" height="36" rx="8"/>
+  <text class="label" x="682" y="297.5">Gateway</text>
+  <text class="sub" x="682" y="316.5">:19084</text>
+  <path class="acp" d="M682 320 V346" marker-start="url(#acp-arrow)" marker-end="url(#acp-arrow)"/>
+  <text class="small purple" x="690" y="337" style="text-anchor:start">ACP</text>
+  <rect class="teal-node" x="602" y="346" width="160" height="28" rx="8"/>
+  <text class="label" x="682" y="365">OpenCode</text>
+  <text class="small" x="682" y="390">Full access</text>
+  <path class="mcp" d="M599 397 V422 H682"/>
+  <path class="a2a" d="M870 220 V252" marker-end="url(#a2a-arrow)"/>
+  <rect class="panel" x="782" y="252" width="176" height="145" rx="8"/>
+  <text class="label" x="870" y="273">Quality</text>
+  <rect class="blue-node" x="790" y="284" width="160" height="36" rx="8"/>
+  <text class="label" x="870" y="297.5">Gateway</text>
+  <text class="sub" x="870" y="316.5">:19085</text>
+  <path class="acp" d="M870 320 V346" marker-start="url(#acp-arrow)" marker-end="url(#acp-arrow)"/>
+  <text class="small purple" x="878" y="337" style="text-anchor:start">ACP</text>
+  <rect class="teal-node" x="790" y="346" width="160" height="28" rx="8"/>
+  <text class="label" x="870" y="365">OpenCode</text>
+  <text class="small" x="870" y="390">Read-only</text>
+  <path class="mcp" d="M787 397 V422 H870"/>
+  <path class="mcp" d="M870 422 H14 V150 H275" marker-end="url(#mcp-arrow)"/>
+  <text class="label teal" x="500" y="538">MCP / HTTP · PM blocking asks; ordinary workers report notes</text>
+  <path class="rail" d="M118 397 V475" marker-end="url(#rail-arrow)"/>
+  <path class="rail" d="M306 397 V475" marker-end="url(#rail-arrow)"/>
+  <path class="rail" d="M494 397 V475" marker-end="url(#rail-arrow)"/>
+  <path class="rail" d="M682 397 V475" marker-end="url(#rail-arrow)"/>
+  <path class="rail" d="M870 397 V475" marker-end="url(#rail-arrow)"/>
+  <rect class="node" x="40" y="475" width="920" height="52" rx="8"/>
+  <text class="label" x="500" y="496.5">Shared Git workspace</text>
+  <text class="sub" x="500" y="515.5">Source · Patch · Tests · Git history</text>
+  <text class="sub" x="500" y="555">Full-access workers are not sandboxed. The PM coordinates independent verification.</text>
+</svg>

@@ -1,0 +1,103 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="570" viewBox="0 0 1000 570" role="img" aria-labelledby="title desc">
+  <title id="title">Actor-owned GitHub issue engineering</title>
+  <desc id="desc">Four agents with inherited OpenCode access work on an approved GitHub issue via A2A, local ACP and MCP state and durable handovers. Only the orchestrator closes the contract; no native continuation or external scheduler.</desc>
+  <style>
+    svg { --bg:#ffffff; --panel:#f6f8fa; --node:#ffffff; --line:#64748b; --text:#172033; --muted:#475569; --blue:#174ea6; --blue-bg:#eaf2ff; --teal:#08675e; --teal-bg:#e5f6f2; --purple:#7040a0; --purple-bg:#f3eafa; --orange:#9a4c08; --orange-bg:#fff3e4; }
+    @media (prefers-color-scheme: dark) {
+      svg { --bg:#0d1117; --panel:#161b22; --node:#21262d; --line:#8293aa; --text:#e6edf3; --muted:#aebdce; --blue:#8eb8ff; --blue-bg:#182c49; --teal:#74ddc6; --teal-bg:#14352f; --purple:#d5b1ff; --purple-bg:#352448; --orange:#ffc078; --orange-bg:#392918; }
+    }
+    text { font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; fill:var(--text); text-anchor:middle; }
+    .surface { fill:var(--bg); } .panel { fill:var(--panel); stroke:var(--line); stroke-width:1.4; }
+    .node { fill:var(--node); stroke:var(--line); stroke-width:1.4; }
+    .heading { font-size:22px; font-weight:650; } .label { font-size:17px; font-weight:600; }
+    .sub { font-size:14px; fill:var(--muted); } .small { font-size:13px; }
+    .blue { fill:var(--blue); } .teal { fill:var(--teal); } .purple { fill:var(--purple); } .orange { fill:var(--orange); }
+    .blue-node { fill:var(--blue-bg); stroke:var(--blue); stroke-width:1.5; }
+    .teal-node { fill:var(--teal-bg); stroke:var(--teal); stroke-width:1.5; }
+    .purple-node { fill:var(--purple-bg); stroke:var(--purple); stroke-width:1.5; }
+    .orange-node { fill:var(--orange-bg); stroke:var(--orange); stroke-width:1.5; }
+    .rail,.a2a,.mcp,.acp,.ahp,.logical,.rework,.life { fill:none; stroke-width:1.9; stroke-linejoin:round; }
+    .rail { stroke:var(--line); } .a2a { stroke:var(--blue); } .mcp { stroke:var(--teal); stroke-dasharray:6 4; }
+    .acp,.ahp { stroke:var(--purple); } .logical { stroke:var(--blue); } .rework { stroke:var(--orange); }
+    .life { stroke:var(--line); stroke-dasharray:4 4; opacity:.65; }
+  </style>
+  <defs>
+    <marker id="rail-arrow" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto-start-reverse"><path fill="var(--line)" d="M0 0 L7 3.5 L0 7 Z"/></marker>
+    <marker id="a2a-arrow" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto-start-reverse"><path fill="var(--blue)" d="M0 0 L7 3.5 L0 7 Z"/></marker>
+    <marker id="mcp-arrow" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto-start-reverse"><path fill="var(--teal)" d="M0 0 L7 3.5 L0 7 Z"/></marker>
+    <marker id="acp-arrow" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto-start-reverse"><path fill="var(--purple)" d="M0 0 L7 3.5 L0 7 Z"/></marker>
+    <marker id="ahp-arrow" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto-start-reverse"><path fill="var(--purple)" d="M0 0 L7 3.5 L0 7 Z"/></marker>
+    <marker id="logical-arrow" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto-start-reverse"><path fill="var(--blue)" d="M0 0 L7 3.5 L0 7 Z"/></marker>
+    <marker id="rework-arrow" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto-start-reverse"><path fill="var(--orange)" d="M0 0 L7 3.5 L0 7 Z"/></marker>
+  </defs>
+  <rect class="surface" x="0" y="0" width="1000" height="570" rx="14"/>
+  <text class="heading" x="500" y="29">Actor-owned GitHub issue engineering</text>
+  <text class="sub" x="500" y="51">Manual experimental team · Four real agents with inherited access</text>
+  <rect class="node" x="310" y="65" width="380" height="34" rx="8"/>
+  <text class="label" x="500" y="87">Operator · Approved GitHub issue</text>
+  <path class="rail" d="M500 99 V116" marker-end="url(#rail-arrow)"/>
+  <rect class="teal-node" x="275" y="116" width="450" height="68" rx="8"/>
+  <text class="label" x="500" y="136">agentiplexd</text>
+  <text class="sub" x="500" y="155">HTTP :8080 · Embedded NATS JetStream</text>
+  <text class="sub" x="500" y="174">Living Markdown · Current responsibility · Findings</text>
+  <path class="a2a" d="M500 184 V220 H141.5 M500 220 H846.5"/>
+  <text class="label blue" x="500" y="208">A2A / HTTP · task delivery</text>
+  <path class="a2a" d="M141.5 220 V252" marker-end="url(#a2a-arrow)"/>
+  <rect class="panel" x="30" y="252" width="223" height="145" rx="8"/>
+  <text class="label" x="141.5" y="273">Orchestrator</text>
+  <rect class="blue-node" x="38" y="284" width="207" height="36" rx="8"/>
+  <text class="label" x="141.5" y="297.5">Gateway</text>
+  <text class="sub" x="141.5" y="316.5">:8001</text>
+  <path class="acp" d="M141.5 320 V346" marker-start="url(#acp-arrow)" marker-end="url(#acp-arrow)"/>
+  <text class="small purple" x="149.5" y="337" style="text-anchor:start">ACP</text>
+  <rect class="teal-node" x="38" y="346" width="207" height="28" rx="8"/>
+  <text class="label" x="141.5" y="365">OpenCode</text>
+  <text class="small" x="141.5" y="390">Final acceptance</text>
+  <path class="mcp" d="M35 397 V422 H141.5"/>
+  <path class="a2a" d="M376.5 220 V252" marker-end="url(#a2a-arrow)"/>
+  <rect class="panel" x="265" y="252" width="223" height="145" rx="8"/>
+  <text class="label" x="376.5" y="273">Developer</text>
+  <rect class="blue-node" x="273" y="284" width="207" height="36" rx="8"/>
+  <text class="label" x="376.5" y="297.5">Gateway</text>
+  <text class="sub" x="376.5" y="316.5">:8002</text>
+  <path class="acp" d="M376.5 320 V346" marker-start="url(#acp-arrow)" marker-end="url(#acp-arrow)"/>
+  <text class="small purple" x="384.5" y="337" style="text-anchor:start">ACP</text>
+  <rect class="teal-node" x="273" y="346" width="207" height="28" rx="8"/>
+  <text class="label" x="376.5" y="365">OpenCode</text>
+  <text class="small" x="376.5" y="390">Implementation</text>
+  <path class="mcp" d="M270 397 V422 H376.5"/>
+  <path class="a2a" d="M611.5 220 V252" marker-end="url(#a2a-arrow)"/>
+  <rect class="panel" x="500" y="252" width="223" height="145" rx="8"/>
+  <text class="label" x="611.5" y="273">Tester</text>
+  <rect class="blue-node" x="508" y="284" width="207" height="36" rx="8"/>
+  <text class="label" x="611.5" y="297.5">Gateway</text>
+  <text class="sub" x="611.5" y="316.5">:8003</text>
+  <path class="acp" d="M611.5 320 V346" marker-start="url(#acp-arrow)" marker-end="url(#acp-arrow)"/>
+  <text class="small purple" x="619.5" y="337" style="text-anchor:start">ACP</text>
+  <rect class="teal-node" x="508" y="346" width="207" height="28" rx="8"/>
+  <text class="label" x="611.5" y="365">OpenCode</text>
+  <text class="small" x="611.5" y="390">Verification</text>
+  <path class="mcp" d="M505 397 V422 H611.5"/>
+  <path class="a2a" d="M846.5 220 V252" marker-end="url(#a2a-arrow)"/>
+  <rect class="panel" x="735" y="252" width="223" height="145" rx="8"/>
+  <text class="label" x="846.5" y="273">Reviewer</text>
+  <rect class="blue-node" x="743" y="284" width="207" height="36" rx="8"/>
+  <text class="label" x="846.5" y="297.5">Gateway</text>
+  <text class="sub" x="846.5" y="316.5">:8004</text>
+  <path class="acp" d="M846.5 320 V346" marker-start="url(#acp-arrow)" marker-end="url(#acp-arrow)"/>
+  <text class="small purple" x="854.5" y="337" style="text-anchor:start">ACP</text>
+  <rect class="teal-node" x="743" y="346" width="207" height="28" rx="8"/>
+  <text class="label" x="846.5" y="365">OpenCode</text>
+  <text class="small" x="846.5" y="390">Independent review</text>
+  <path class="mcp" d="M740 397 V422 H846.5"/>
+  <path class="mcp" d="M846.5 422 H14 V150 H275" marker-end="url(#mcp-arrow)"/>
+  <text class="label teal" x="500" y="538">MCP / HTTP · read current owner, CAS contract, send handover</text>
+  <path class="rail" d="M141.5 397 V475" marker-end="url(#rail-arrow)"/>
+  <path class="rail" d="M376.5 397 V475" marker-end="url(#rail-arrow)"/>
+  <path class="rail" d="M611.5 397 V475" marker-end="url(#rail-arrow)"/>
+  <path class="rail" d="M846.5 397 V475" marker-end="url(#rail-arrow)"/>
+  <rect class="node" x="40" y="475" width="920" height="52" rx="8"/>
+  <text class="label" x="500" y="496.5">Shared engineering root</text>
+  <text class="sub" x="500" y="515.5">Repository clones · Issue worktrees · Tests · Local candidate</text>
+  <text class="sub" x="500" y="555">Ordinary async handovers. Native inherited credentials and tools are not sandboxed.</text>
+</svg>

@@ -276,9 +276,96 @@ Connect MCP hosts to `http://127.0.0.1:8080/mcp`.
 | [Autonomous team](examples/autonomous-team/README.md) | Model-driven delegation through A2A and MCP. |
 | [Repository team](examples/repository-team/README.md) | Five real agents, one Git worktree, executable verification. |
 | [Contract-driven repository team](examples/repository-team/README.md#contract-driven-mode-opt-in) | Living checklist, bounded continuation and independent verification. |
+| [Actor-owned issue engineering](examples/contract-engineering/README.md) | Manual experimental issue resolution with actor-owned contract obligations. |
 
 [All examples and safety notes](examples/README.md). Real-agent runs may send
 workspace content to model providers and grant shell access.
+
+### Example diagrams
+
+Expand an example to see its execution topology or collaboration lifecycle.
+The diagrams use the same light/dark palette as the main architecture graphic.
+
+<details>
+<summary>Native mixed-protocol team</summary>
+
+![A2A architect, managed ACP OpenCode developer and existing AHP reviewer share one authenticated Agentiplex daemon; all call MCP.](docs/assets/mixed-team.svg)
+
+Native A2A, ACP and AHP, with authenticated MCP; deterministic and optional real-model runs. [Example instructions](examples/mixed-team/README.md).
+
+</details>
+
+<details>
+<summary>Simulated engineering team</summary>
+
+![The demo driver sends work via one local Agentiplex daemon with embedded JetStream to six independent simulated A2A services. A Compose variant uses external persistent NATS and HTTPS.](docs/assets/simulated-team.svg)
+
+Six deterministic services, plus the TLS-secured Docker Compose variant. [Example instructions](docs/DEMO.md).
+
+</details>
+
+<details>
+<summary>Three-agent discussion</summary>
+
+![A local daemon delivers A2A tasks to three gateways, each running OpenCode over ACP. MCP carries blocking asks and shared notes.](docs/assets/discussion-team.svg)
+
+Same host, three real OpenCode agents with blocking delegation. [Example instructions](#three-real-agents).
+
+</details>
+
+<details>
+<summary>Native until-done collaboration</summary>
+
+![Operator submits a durable request. Agentiplex activates the lead, which asks workers through MCP and receives completed A2A delivery receipts. The lead persists progress, returns, and receives a continuation until explicit resolution and quiescence.](docs/assets/until-done.svg)
+
+Durable continuation, not a workflow engine. Worker results always return through Agentiplex. [Example instructions](#contract-driven-collaboration).
+
+</details>
+
+<details>
+<summary>Actor-owned discussion contract</summary>
+
+![Lead, expert and critic share a living Markdown contract on Agentiplex. A2A delivers ordinary messages and MCP handles state and durable submissions. A logical handover trace is shown separately.](docs/assets/actor-owned-discussion.svg)
+
+Living Markdown with direct responsibility transfers and independently reviewed rework. [Example instructions](#actor-owned-contract-direct-handovers).
+
+</details>
+
+<details>
+<summary>Hybrid autonomous engineering team</summary>
+
+![Real PM and architect use OpenCode through local A2A gateways and ACP, and four simulated A2A services share the same daemon.](docs/assets/autonomous-team.svg)
+
+Model-driven delegation with two real agents and four simulated workers. [Example instructions](examples/autonomous-team/README.md).
+
+</details>
+
+<details>
+<summary>Repository engineering team</summary>
+
+![Five real OpenCode agents use local A2A gateways, ACP and MCP to collaborate on one disposable Git workspace. Developer and tester have full access; the others are read-only by policy.](docs/assets/repository-team.svg)
+
+Real repository changes and independent executable verification; disposable environment required. [Example instructions](examples/repository-team/README.md).
+
+</details>
+
+<details>
+<summary>Contract-driven repository team</summary>
+
+![The PM owns a JSON checklist and uses native until-done plus blocking MCP asks to collect actual completed A2A worker receipts. Developer and tester have no MCP access; quality can review via MCP. The architect is registered but not required.](docs/assets/repository-contract.svg)
+
+Evidence-driven continuation with an immutable checklist and distinct owner receipts. [Example instructions](examples/repository-team/README.md#contract-driven-mode-opt-in).
+
+</details>
+
+<details>
+<summary>Actor-owned GitHub issue engineering</summary>
+
+![Four agents with inherited OpenCode access work on an approved GitHub issue via A2A, local ACP and MCP state and durable handovers. Only the orchestrator closes the contract; no native continuation or external scheduler.](docs/assets/contract-engineering.svg)
+
+Manual experimental campaign; inherited permissions and the current gateway pin's verification limits are documented in the example. [Example instructions](examples/contract-engineering/README.md).
+
+</details>
 
 ## Architecture
 

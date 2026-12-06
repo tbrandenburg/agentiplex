@@ -1,0 +1,67 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="435" viewBox="0 0 1000 435" role="img" aria-labelledby="title desc">
+  <title id="title">Native mixed-protocol team</title>
+  <desc id="desc">A2A architect, managed ACP OpenCode developer and existing AHP reviewer share one authenticated Agentiplex daemon; all call MCP.</desc>
+  <style>
+    svg { --bg:#ffffff; --panel:#f6f8fa; --node:#ffffff; --line:#64748b; --text:#172033; --muted:#475569; --blue:#174ea6; --blue-bg:#eaf2ff; --teal:#08675e; --teal-bg:#e5f6f2; --purple:#7040a0; --purple-bg:#f3eafa; --orange:#9a4c08; --orange-bg:#fff3e4; }
+    @media (prefers-color-scheme: dark) {
+      svg { --bg:#0d1117; --panel:#161b22; --node:#21262d; --line:#8293aa; --text:#e6edf3; --muted:#aebdce; --blue:#8eb8ff; --blue-bg:#182c49; --teal:#74ddc6; --teal-bg:#14352f; --purple:#d5b1ff; --purple-bg:#352448; --orange:#ffc078; --orange-bg:#392918; }
+    }
+    text { font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; fill:var(--text); text-anchor:middle; }
+    .surface { fill:var(--bg); } .panel { fill:var(--panel); stroke:var(--line); stroke-width:1.4; }
+    .node { fill:var(--node); stroke:var(--line); stroke-width:1.4; }
+    .heading { font-size:22px; font-weight:650; } .label { font-size:17px; font-weight:600; }
+    .sub { font-size:14px; fill:var(--muted); } .small { font-size:13px; }
+    .blue { fill:var(--blue); } .teal { fill:var(--teal); } .purple { fill:var(--purple); } .orange { fill:var(--orange); }
+    .blue-node { fill:var(--blue-bg); stroke:var(--blue); stroke-width:1.5; }
+    .teal-node { fill:var(--teal-bg); stroke:var(--teal); stroke-width:1.5; }
+    .purple-node { fill:var(--purple-bg); stroke:var(--purple); stroke-width:1.5; }
+    .orange-node { fill:var(--orange-bg); stroke:var(--orange); stroke-width:1.5; }
+    .rail,.a2a,.mcp,.acp,.ahp,.logical,.rework,.life { fill:none; stroke-width:1.9; stroke-linejoin:round; }
+    .rail { stroke:var(--line); } .a2a { stroke:var(--blue); } .mcp { stroke:var(--teal); stroke-dasharray:6 4; }
+    .acp,.ahp { stroke:var(--purple); } .logical { stroke:var(--blue); } .rework { stroke:var(--orange); }
+    .life { stroke:var(--line); stroke-dasharray:4 4; opacity:.65; }
+  </style>
+  <defs>
+    <marker id="rail-arrow" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto-start-reverse"><path fill="var(--line)" d="M0 0 L7 3.5 L0 7 Z"/></marker>
+    <marker id="a2a-arrow" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto-start-reverse"><path fill="var(--blue)" d="M0 0 L7 3.5 L0 7 Z"/></marker>
+    <marker id="mcp-arrow" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto-start-reverse"><path fill="var(--teal)" d="M0 0 L7 3.5 L0 7 Z"/></marker>
+    <marker id="acp-arrow" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto-start-reverse"><path fill="var(--purple)" d="M0 0 L7 3.5 L0 7 Z"/></marker>
+    <marker id="ahp-arrow" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto-start-reverse"><path fill="var(--purple)" d="M0 0 L7 3.5 L0 7 Z"/></marker>
+    <marker id="logical-arrow" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto-start-reverse"><path fill="var(--blue)" d="M0 0 L7 3.5 L0 7 Z"/></marker>
+    <marker id="rework-arrow" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto-start-reverse"><path fill="var(--orange)" d="M0 0 L7 3.5 L0 7 Z"/></marker>
+  </defs>
+  <rect class="surface" x="0" y="0" width="1000" height="435" rx="14"/>
+  <text class="heading" x="500" y="29">Native mixed-protocol team</text>
+  <text class="sub" x="500" y="51">One daemon · Three independent native execution boundaries</text>
+  <rect class="node" x="310" y="65" width="380" height="34" rx="8"/>
+  <text class="label" x="500" y="87">Operator · Initial objective</text>
+  <path class="rail" d="M500 99 V116" marker-end="url(#rail-arrow)"/>
+  <rect class="teal-node" x="275" y="116" width="450" height="68" rx="8"/>
+  <text class="label" x="500" y="136">agentiplexd</text>
+  <text class="sub" x="500" y="155">Authenticated HTTPS · Embedded NATS JetStream</text>
+  <text class="sub" x="500" y="174">Registry · Deliveries · Shared state</text>
+  <path class="a2a" d="M360 184 V209 H185 V248" marker-end="url(#a2a-arrow)"/>
+  <text class="label blue" x="185" y="237">A2A / HTTP</text>
+  <rect class="blue-node" x="45" y="248" width="280" height="86" rx="8"/>
+  <text class="label" x="185" y="277">Architect</text>
+  <text class="sub" x="185" y="296">Independent A2A service</text>
+  <text class="sub" x="185" y="315">Native actor</text>
+  <path class="mcp" d="M185 334 V370"/>
+  <path class="acp" d="M500 184 V209 H500 V248" marker-end="url(#acp-arrow)"/>
+  <text class="label purple" x="500" y="237">ACP / stdio</text>
+  <rect class="purple-node" x="360" y="248" width="280" height="86" rx="8"/>
+  <text class="label" x="500" y="277">Developer</text>
+  <text class="sub" x="500" y="296">Managed OpenCode session</text>
+  <text class="sub" x="500" y="315">Daemon owns session lifecycle</text>
+  <path class="mcp" d="M500 334 V370"/>
+  <path class="ahp" d="M640 184 V209 H815 V248" marker-end="url(#ahp-arrow)"/>
+  <text class="label purple" x="815" y="237">AHP / WebSocket</text>
+  <rect class="purple-node" x="675" y="248" width="280" height="86" rx="8"/>
+  <text class="label" x="815" y="277">Reviewer</text>
+  <text class="sub" x="815" y="296">Existing ahpd / Pi chat</text>
+  <text class="sub" x="815" y="315">External AHP host</text>
+  <path class="mcp" d="M815 334 V370"/>
+  <path class="mcp" d="M815 370 H20 V150 H275" marker-end="url(#mcp-arrow)"/>
+  <text class="label teal" x="500" y="394">Authenticated MCP / HTTPS · state, notes and handovers</text>
+  <text class="sub" x="500" y="419">Scripted model responses in deterministic mode; optional real inference.</text>
+</svg>
