@@ -21,6 +21,22 @@ mode hides the source selector and playback controls; press Escape to exit.
 Record at 1920×1080 with a screen recorder. The replay is a fictional
 visual explanation, not captured telemetry or proof of runtime behavior.
 
+## Public interactive showcase
+
+The static showcase is intended for https://tbrandenburg.github.io/agentiplex/.
+It contains only the illustrative replay; the live observer is disabled in
+production builds. Use the touch-friendly playback controls or Presentation
+to start the branded film, and Exit film to return. No API requests, model
+credentials or middleware processes are required.
+
+The [Showcase workflow](../../.github/workflows/showcase.yaml) builds and tests
+the production app under the repository subpath, captures a fresh marketing
+MP4/GIF using the existing recorder, and publishes only the static build and
+illustrative media on main. PR runs upload a preview ZIP and browser review
+screenshots without deploying. To activate the public URL, a repository admin
+must select GitHub Actions under Settings → Pages → Build and deployment →
+Source. No live telemetry, demo logs or runtime state are published.
+
 ## Observe actual messages
 
 In a separate terminal, from the repository root, start the existing isolated
@@ -54,7 +70,7 @@ does not send, retry, acknowledge or cancel work.
 
 Secure deployments are intentionally out of scope; use the existing
 authenticated dashboard for them. The static production build and
-`pnpm preview` support replay only; live mode requires the dev proxy.
+`pnpm preview` expose only replay controls; live mode requires the dev proxy.
 
 ## Validation
 

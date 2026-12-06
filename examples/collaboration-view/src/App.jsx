@@ -4,6 +4,7 @@ import { project, timeline } from './model.mjs';
 import { frames, replaySnapshot, storyTitles } from './replay.mjs';
 import { useLive } from './useLive.js';
 
+const publicReplay=import.meta.env.PROD;
 const colors={idle:'#475569',success:'#74ddc6',active:'#8eb8ff',queued:'#f3b95f',attention:'#ff8e8e'};
 const empty={agents:[],collections:[],deliveries:[],events:[]};
 function BrandMark({className=''}) {
@@ -116,7 +117,7 @@ export default function App() {
   const [playing,setPlaying]=useState(false);
   const [presentation,setPresentation]=useState(false);
   const [filmStage,setFilmStage]=useState('story');
-  const live=useLive(mode==='live');
+  const live=useLive(!publicReplay && mode==='live');
   const replay=useMemo(()=>replaySnapshot(step),[step]);
   const snapshot=mode==='replay'?replay:(live.snapshot||empty);
   const frame=frames[step];
@@ -152,18 +153,20 @@ export default function App() {
     window.addEventListener('keydown',key);
     return ()=>window.removeEventListener('keydown',key);
   },[presentation,mode,playing,step,filmStage]);
-  const switchMode=next=>{setPlaying(false);setFilmStage('story');setMode(next);};
+  const switchMode=next=>{if(publicReplay)return;setPlaying(false);setFilmStage('story');setMode(next);};
+  const enterPresentation=()=>{setPresentation(true);if(publicReplay){setStep(0);setFilmStage('opening');setPlaying(true);}};
+  const exitPresentation=()=>{setPresentation(false);setFilmStage('story');setPlaying(false);};
   const film=presentation&&mode==='replay';
-  return <main className={presentation?'presentation'+(film?' film':''):''}>
+  return <main className={(publicReplay?'public-replay ':'')+(presentation?'presentation'+(film?' film':''):'')}>
     <header className="header"><div className="brand"><BrandMark className="brand-mark"/>
       <div><h1>Agentiplex<span> / Collaboration</span></h1><p>The communication layer for autonomous AI agent teams.</p></div></div>
       {film&&<div className="film-header-tag">ILLUSTRATIVE EXPLAINER</div>}
       <div className="header-actions">
-        <div className="switch" aria-label="Data source">
+        {!publicReplay&&<div className="switch" aria-label="Data source">
           <button aria-pressed={mode==='replay'} onClick={()=>switchMode('replay')}>Illustrative replay</button>
           <button aria-pressed={mode==='live'} onClick={()=>switchMode('live')}>Live local demo</button>
-        </div>
-        <button onClick={()=>setPresentation(v=>!v)}>{presentation?'Exit presentation':'Presentation'}</button>
+        </div>}
+        <button onClick={presentation?exitPresentation:enterPresentation}>{presentation?'Exit presentation':'Presentation'}</button>
       </div>
     </header>
     <section className="intro" aria-live="polite">
@@ -206,5 +209,9 @@ export default function App() {
     <footer><span>Bring your own agents. Build your own organization.</span>
       <a href="https://github.com/tbrandenburg/agentiplex">Open source · GitHub</a></footer>
     {film&&filmStage!=='story'&&<FilmCard ending={filmStage==='closing'}/>}
+    {publicReplay&&presentation&&<div className="public-film-controls" aria-label="Presentation controls">
+      <button onClick={togglePlayback}>{playing?'Pause film':'Play film'}</button>
+      <button onClick={exitPresentation}>Exit film</button>
+    </div>}
   </main>;
 }

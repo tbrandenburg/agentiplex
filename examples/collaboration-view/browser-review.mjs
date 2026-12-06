@@ -9,7 +9,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { beginRecording } from './recording.mjs';
 
 const [out, phase, deliveryId] = process.argv.slice(2);
-assert(out && ['replay','queued','restarted','recovered','record-replay','record-live'].includes(phase), 'Expected output directory and review phase');
+assert(out && ['replay','queued','restarted','recovered','record-replay','record-live','public'].includes(phase), 'Expected output directory and review phase');
 const profile=await mkdtemp(join(tmpdir(),'agentiplex-review-'));
 await mkdir(out,{recursive:true});
 const flags=['--headless','--disable-dev-shm-usage','--remote-debugging-port=0','--user-data-dir='+profile,'about:blank'];
@@ -61,7 +61,15 @@ try {
   const click=label=>evaluate('[...document.querySelectorAll("button")].find(b=>b.textContent.trim()==='+JSON.stringify(label)+')?.click()');
   const metrics='Object.fromEntries([...document.querySelectorAll(".metric")].map(e=>[e.querySelector("small").textContent,Number(e.querySelector("strong").textContent)]))';
   await cdp('Emulation.setDeviceMetricsOverride',{width:1920,height:1080,deviceScaleFactor:1,mobile:false});
-  await cdp('Page.navigate',{url:'http://127.0.0.1:5173/'});
+  const requests=[];
+  if(phase==='public'){
+    ws.addEventListener('message',e=>{
+      const m=JSON.parse(e.data);
+      if(m.method==='Network.requestWillBeSent')requests.push(m.params.request.url);
+    });
+    await cdp('Network.enable');
+  }
+  await cdp('Page.navigate',{url:phase==='public'?'http://127.0.0.1:4173/agentiplex/':'http://127.0.0.1:5173/'});
   await eventually(()=>evaluate(visibleAgents));
   async function capture(name){
     await evaluate('document.fonts.ready.then(()=>true)');
@@ -77,7 +85,39 @@ try {
     assert(layout.legend.bottom<=1080 && layout.timeline.bottom<=1080,'Panel clipped');
     console.log('Captured '+name+'.png',JSON.stringify(layout.metrics));
   }
-  if(phase==='record-replay'){
+  if(phase==='public'){
+    assert(await evaluate('!!document.querySelector("main.public-replay") && !document.querySelector(".switch")'),'Production must be replay-only');
+    await capture('public-desktop');
+    await cdp('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
+    await cdp('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:1});
+    await delay(400);
+    const horizontal='document.documentElement.scrollWidth<=innerWidth+1';
+    assert(await evaluate(horizontal),'Mobile horizontal overflow');
+    assert(await evaluate('document.querySelector(".transport").getBoundingClientRect().top<document.querySelector(".graph").getBoundingClientRect().top'),'Replay controls must precede graph');
+    async function mobileCapture(name){
+      await evaluate('document.fonts.ready.then(()=>true)');
+      const image=await cdp('Page.captureScreenshot',{format:'png',fromSurface:true,captureBeyondViewport:false});
+      await writeFile(join(out,name+'.png'),Buffer.from(image.data,'base64'));
+    }
+    await mobileCapture('public-phone');
+    await click('Play story');
+    await eventually(()=>evaluate('document.querySelector(".status").textContent==="Scene 2 / 8"'),10000);
+    await click('Pause');
+    await click('Presentation');
+    await eventually(()=>evaluate('!!document.querySelector(".film-card.opening")'));
+    await delay(800);
+    assert(await evaluate(horizontal),'Mobile title overflow');
+    await mobileCapture('public-phone-film');
+    await click('Pause film');
+    await click('Exit film');
+    await eventually(()=>evaluate('!document.querySelector("main").classList.contains("presentation")'));
+    await click('Restart');
+    await eventually(()=>evaluate('document.querySelector(".status").textContent==="Scene 1 / 8"'));
+    assert(requests.every(url=>url.startsWith('http://127.0.0.1:4173/agentiplex/')||url.startsWith('data:')),'Public replay requested an external or non-site resource: '+JSON.stringify(requests));
+    assert(!requests.some(url=>url.includes('/api/v1/')),'Public replay attempted a daemon API request');
+    await writeFile(join(out,'public-network.json'),JSON.stringify(requests,null,2));
+    console.log('PASS: nested static build, mobile layout and playback, presentation exit, zero API requests');
+  } else if(phase==='record-replay'){
     await click('Presentation');
     await capture('record-replay-start');
     recording=await beginRecording(cdp,out,'marketing-replay');

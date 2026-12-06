@@ -20,7 +20,11 @@ keeps their communication and progress recoverable.
 Works with native A2A endpoints, managed ACP sessions, external AHP chats and MCP
 collaboration tools. No prescribed model or workflow engine.
 
-[Try the demo](#quick-start) · [Contract collaboration](#contract-driven-collaboration) · [Examples](#examples) · [Architecture](#architecture) · [Deploy](#installation-and-deployment) · [Docs](#documentation)
+[Try interactive demo](https://tbrandenburg.github.io/agentiplex/) · [Run locally](#quick-start) · [Contract collaboration](#contract-driven-collaboration) · [Examples](#examples) · [Architecture](#architecture) · [Deploy](#installation-and-deployment) · [Docs](#documentation)
+
+[![Watch the illustrative Agentiplex collaboration story](https://tbrandenburg.github.io/agentiplex/marketing-replay.gif)](https://tbrandenburg.github.io/agentiplex/)
+
+*Interactive, browser-only illustration of agent discovery, durable delivery, pool assignment and restart recovery. No installation or API key. [Watch the MP4](https://tbrandenburg.github.io/agentiplex/marketing-replay.mp4) · [Run the real simulated team](#quick-start).*
 
 ![Agentiplex architecture: one durable core, native A2A, ACP and AHP execution, and authenticated MCP collaboration](docs/assets/architecture.svg)
 

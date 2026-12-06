@@ -1,0 +1,77 @@
+name: Public collaboration showcase
+on:
+  pull_request:
+    paths:
+      - 'examples/collaboration-view/**'
+      - '.github/workflows/showcase.yaml'
+      - 'README.md'
+  push:
+    branches: [main]
+    paths:
+      - 'examples/collaboration-view/**'
+      - '.github/workflows/showcase.yaml'
+      - 'README.md'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: showcase-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install locked frontend dependencies
+        working-directory: examples/collaboration-view
+        run: |
+          corepack pnpm install --frozen-lockfile --ignore-scripts
+          corepack pnpm test
+      - name: Install video encoder
+        run: |
+          if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends ffmpeg
+          fi
+      - name: Test static site and generate marketing media
+        run: bash examples/collaboration-view/showcase.sh "$RUNNER_TEMP/showcase"
+      - name: Save browser review
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: showcase-review
+          path: ${{ runner.temp }}/showcase/review/
+          if-no-files-found: warn
+          retention-days: 30
+      - name: Save public site preview
+        uses: actions/upload-artifact@v4
+        with:
+          name: showcase-site
+          path: ${{ runner.temp }}/showcase/site/agentiplex/
+          if-no-files-found: error
+          retention-days: 30
+      - name: Package Pages site
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: ${{ runner.temp }}/showcase/site/agentiplex/
+  deploy:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy validated static showcase
+        id: deployment
+        uses: actions/deploy-pages@v4
