@@ -1,0 +1,72 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="598" viewBox="0 0 1000 598" role="img" aria-labelledby="title desc">
+  <title id="title">Native until-done collaboration</title>
+  <desc id="desc">Operator submits a durable request. Agentiplex activates the lead, which asks workers through MCP and receives completed A2A delivery receipts. The lead persists progress, returns, and receives a continuation until explicit resolution and quiescence.</desc>
+  <style>
+    svg { --bg:#ffffff; --panel:#f6f8fa; --node:#ffffff; --line:#64748b; --text:#172033; --muted:#475569; --blue:#174ea6; --blue-bg:#eaf2ff; --teal:#08675e; --teal-bg:#e5f6f2; --purple:#7040a0; --purple-bg:#f3eafa; --orange:#9a4c08; --orange-bg:#fff3e4; }
+    @media (prefers-color-scheme: dark) {
+      svg { --bg:#0d1117; --panel:#161b22; --node:#21262d; --line:#8293aa; --text:#e6edf3; --muted:#aebdce; --blue:#8eb8ff; --blue-bg:#182c49; --teal:#74ddc6; --teal-bg:#14352f; --purple:#d5b1ff; --purple-bg:#352448; --orange:#ffc078; --orange-bg:#392918; }
+    }
+    text { font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; fill:var(--text); text-anchor:middle; }
+    .surface { fill:var(--bg); } .panel { fill:var(--panel); stroke:var(--line); stroke-width:1.4; }
+    .node { fill:var(--node); stroke:var(--line); stroke-width:1.4; }
+    .heading { font-size:22px; font-weight:650; } .label { font-size:17px; font-weight:600; }
+    .sub { font-size:14px; fill:var(--muted); } .small { font-size:13px; }
+    .blue { fill:var(--blue); } .teal { fill:var(--teal); } .purple { fill:var(--purple); } .orange { fill:var(--orange); }
+    .blue-node { fill:var(--blue-bg); stroke:var(--blue); stroke-width:1.5; }
+    .teal-node { fill:var(--teal-bg); stroke:var(--teal); stroke-width:1.5; }
+    .purple-node { fill:var(--purple-bg); stroke:var(--purple); stroke-width:1.5; }
+    .orange-node { fill:var(--orange-bg); stroke:var(--orange); stroke-width:1.5; }
+    .rail,.a2a,.mcp,.acp,.ahp,.logical,.rework,.life { fill:none; stroke-width:1.9; stroke-linejoin:round; }
+    .rail { stroke:var(--line); } .a2a { stroke:var(--blue); } .mcp { stroke:var(--teal); stroke-dasharray:6 4; }
+    .acp,.ahp { stroke:var(--purple); } .logical { stroke:var(--blue); } .rework { stroke:var(--orange); }
+    .life { stroke:var(--line); stroke-dasharray:4 4; opacity:.65; }
+  </style>
+  <defs>
+    <marker id="rail-arrow" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto-start-reverse"><path fill="var(--line)" d="M0 0 L7 3.5 L0 7 Z"/></marker>
+    <marker id="a2a-arrow" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto-start-reverse"><path fill="var(--blue)" d="M0 0 L7 3.5 L0 7 Z"/></marker>
+    <marker id="mcp-arrow" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto-start-reverse"><path fill="var(--teal)" d="M0 0 L7 3.5 L0 7 Z"/></marker>
+    <marker id="acp-arrow" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto-start-reverse"><path fill="var(--purple)" d="M0 0 L7 3.5 L0 7 Z"/></marker>
+    <marker id="ahp-arrow" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto-start-reverse"><path fill="var(--purple)" d="M0 0 L7 3.5 L0 7 Z"/></marker>
+    <marker id="logical-arrow" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto-start-reverse"><path fill="var(--blue)" d="M0 0 L7 3.5 L0 7 Z"/></marker>
+    <marker id="rework-arrow" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto-start-reverse"><path fill="var(--orange)" d="M0 0 L7 3.5 L0 7 Z"/></marker>
+  </defs>
+  <rect class="surface" x="0" y="0" width="1000" height="598" rx="14"/>
+  <text class="heading" x="500" y="29">Native until-done collaboration</text>
+  <text class="sub" x="500" y="51">Logical request lifecycle · Same three-agent runtime</text>
+  <rect class="node" x="7" y="70" width="196" height="36" rx="8"/>
+  <text class="label" x="105" y="93">Operator</text>
+  <path class="life" d="M105 106 V534"/>
+  <rect class="node" x="262" y="70" width="196" height="36" rx="8"/>
+  <text class="label" x="360" y="93">Agentiplex</text>
+  <path class="life" d="M360 106 V534"/>
+  <rect class="node" x="527" y="70" width="196" height="36" rx="8"/>
+  <text class="label" x="625" y="93">Lead</text>
+  <path class="life" d="M625 106 V534"/>
+  <rect class="node" x="787" y="70" width="196" height="36" rx="8"/>
+  <text class="label" x="885" y="93">Expert / critic</text>
+  <path class="life" d="M885 106 V534"/>
+  <path class="rail" d="M105 136 H360" marker-end="url(#rail-arrow)"/>
+  <text class="small" x="232.5" y="128">Submit --until-done</text>
+  <path class="a2a" d="M360 173 H625" marker-end="url(#a2a-arrow)"/>
+  <text class="small" x="492.5" y="165">A2A activation 1</text>
+  <path class="mcp" d="M625 210 H360" marker-end="url(#mcp-arrow)"/>
+  <text class="small" x="492.5" y="202">MCP ask</text>
+  <path class="a2a" d="M360 247 H885" marker-end="url(#a2a-arrow)"/>
+  <text class="small" x="622.5" y="239">A2A delegated work</text>
+  <path class="rail" d="M885 284 H360" marker-end="url(#rail-arrow)"/>
+  <text class="small" x="622.5" y="276">Worker results</text>
+  <path class="mcp" d="M360 321 H625" marker-end="url(#mcp-arrow)"/>
+  <text class="small" x="492.5" y="313">Completed ask receipt</text>
+  <path class="mcp" d="M625 358 H360" marker-end="url(#mcp-arrow)"/>
+  <text class="small" x="492.5" y="350">Persist baseline; turn returns</text>
+  <path class="a2a" d="M360 395 H625" marker-end="url(#a2a-arrow)"/>
+  <text class="small" x="492.5" y="387">A2A continuation activation</text>
+  <path class="mcp" d="M625 432 H360" marker-end="url(#mcp-arrow)"/>
+  <text class="small" x="492.5" y="424">MCP asks / verify / checkpoint</text>
+  <path class="mcp" d="M625 469 H360" marker-end="url(#mcp-arrow)"/>
+  <text class="small" x="492.5" y="461">MCP resolve_request (done)</text>
+  <path class="rail" d="M360 506 H105" marker-end="url(#rail-arrow)"/>
+  <text class="small" x="232.5" y="498">Completed; scope quiescent</text>
+  <text class="sub" x="500" y="558">Continuation is native lifecycle behavior; the lead selects work and verifies actual receipts.</text>
+  <text class="sub" x="500" y="580">Subsequent delegated calls repeat the same A2A / MCP path; blockers terminate instead of replaying.</text>
+</svg>

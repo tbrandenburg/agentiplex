@@ -1,0 +1,81 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="525" viewBox="0 0 1000 525" role="img" aria-labelledby="title desc">
+  <title id="title">Actor-owned discussion contract</title>
+  <desc id="desc">Lead, expert and critic share a living Markdown contract on Agentiplex. A2A delivers ordinary messages and MCP handles state and durable submissions. A logical handover trace is shown separately.</desc>
+  <style>
+    svg { --bg:#ffffff; --panel:#f6f8fa; --node:#ffffff; --line:#64748b; --text:#172033; --muted:#475569; --blue:#174ea6; --blue-bg:#eaf2ff; --teal:#08675e; --teal-bg:#e5f6f2; --purple:#7040a0; --purple-bg:#f3eafa; --orange:#9a4c08; --orange-bg:#fff3e4; }
+    @media (prefers-color-scheme: dark) {
+      svg { --bg:#0d1117; --panel:#161b22; --node:#21262d; --line:#8293aa; --text:#e6edf3; --muted:#aebdce; --blue:#8eb8ff; --blue-bg:#182c49; --teal:#74ddc6; --teal-bg:#14352f; --purple:#d5b1ff; --purple-bg:#352448; --orange:#ffc078; --orange-bg:#392918; }
+    }
+    text { font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; fill:var(--text); text-anchor:middle; }
+    .surface { fill:var(--bg); } .panel { fill:var(--panel); stroke:var(--line); stroke-width:1.4; }
+    .node { fill:var(--node); stroke:var(--line); stroke-width:1.4; }
+    .heading { font-size:22px; font-weight:650; } .label { font-size:17px; font-weight:600; }
+    .sub { font-size:14px; fill:var(--muted); } .small { font-size:13px; }
+    .blue { fill:var(--blue); } .teal { fill:var(--teal); } .purple { fill:var(--purple); } .orange { fill:var(--orange); }
+    .blue-node { fill:var(--blue-bg); stroke:var(--blue); stroke-width:1.5; }
+    .teal-node { fill:var(--teal-bg); stroke:var(--teal); stroke-width:1.5; }
+    .purple-node { fill:var(--purple-bg); stroke:var(--purple); stroke-width:1.5; }
+    .orange-node { fill:var(--orange-bg); stroke:var(--orange); stroke-width:1.5; }
+    .rail,.a2a,.mcp,.acp,.ahp,.logical,.rework,.life { fill:none; stroke-width:1.9; stroke-linejoin:round; }
+    .rail { stroke:var(--line); } .a2a { stroke:var(--blue); } .mcp { stroke:var(--teal); stroke-dasharray:6 4; }
+    .acp,.ahp { stroke:var(--purple); } .logical { stroke:var(--blue); } .rework { stroke:var(--orange); }
+    .life { stroke:var(--line); stroke-dasharray:4 4; opacity:.65; }
+  </style>
+  <defs>
+    <marker id="rail-arrow" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto-start-reverse"><path fill="var(--line)" d="M0 0 L7 3.5 L0 7 Z"/></marker>
+    <marker id="a2a-arrow" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto-start-reverse"><path fill="var(--blue)" d="M0 0 L7 3.5 L0 7 Z"/></marker>
+    <marker id="mcp-arrow" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto-start-reverse"><path fill="var(--teal)" d="M0 0 L7 3.5 L0 7 Z"/></marker>
+    <marker id="acp-arrow" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto-start-reverse"><path fill="var(--purple)" d="M0 0 L7 3.5 L0 7 Z"/></marker>
+    <marker id="ahp-arrow" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto-start-reverse"><path fill="var(--purple)" d="M0 0 L7 3.5 L0 7 Z"/></marker>
+    <marker id="logical-arrow" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto-start-reverse"><path fill="var(--blue)" d="M0 0 L7 3.5 L0 7 Z"/></marker>
+    <marker id="rework-arrow" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto-start-reverse"><path fill="var(--orange)" d="M0 0 L7 3.5 L0 7 Z"/></marker>
+  </defs>
+  <rect class="surface" x="0" y="0" width="1000" height="525" rx="14"/>
+  <text class="heading" x="500" y="29">Actor-owned discussion contract</text>
+  <text class="sub" x="500" y="51">Ordinary asynchronous messages · Agents choose the next owner</text>
+  <rect class="teal-node" x="275" y="70" width="450" height="68" rx="8"/>
+  <text class="label" x="500" y="90">agentiplexd</text>
+  <text class="sub" x="500" y="109">HTTP :8080 · Embedded NATS JetStream</text>
+  <text class="sub" x="500" y="128">Living Markdown · Revision-checked state</text>
+  <path class="a2a" d="M360 138 V170 H190 V194" marker-end="url(#a2a-arrow)"/>
+  <rect class="blue-node" x="60" y="194" width="260" height="75" rx="8"/>
+  <text class="label" x="190" y="217.5">Lead</text>
+  <text class="sub" x="190" y="236.5">Final acceptance</text>
+  <text class="sub" x="190" y="255.5">A2A gateway / ACP / OpenCode</text>
+  <path class="mcp" d="M190 269 V298"/>
+  <path class="a2a" d="M500 138 V170 H500 V194" marker-end="url(#a2a-arrow)"/>
+  <rect class="blue-node" x="370" y="194" width="260" height="75" rx="8"/>
+  <text class="label" x="500" y="217.5">Expert</text>
+  <text class="sub" x="500" y="236.5">Draft and repair</text>
+  <text class="sub" x="500" y="255.5">A2A gateway / ACP / OpenCode</text>
+  <path class="mcp" d="M500 269 V298"/>
+  <path class="a2a" d="M640 138 V170 H810 V194" marker-end="url(#a2a-arrow)"/>
+  <rect class="blue-node" x="680" y="194" width="260" height="75" rx="8"/>
+  <text class="label" x="810" y="217.5">Critic</text>
+  <text class="sub" x="810" y="236.5">Independent review</text>
+  <text class="sub" x="810" y="255.5">A2A gateway / ACP / OpenCode</text>
+  <path class="mcp" d="M810 269 V298"/>
+  <path class="mcp" d="M810 298 H20 V104 H275" marker-end="url(#mcp-arrow)"/>
+  <text class="label teal" x="500" y="323">MCP / HTTP · get_state, put_state and send_message</text>
+  <rect class="panel" x="35" y="348" width="930" height="133" rx="8"/>
+  <text class="label" x="500" y="370">Observed logical ownership transfers (not peer-to-peer connections)</text>
+  <rect class="node" x="55" y="399" width="123" height="40" rx="8"/>
+  <text class="label" x="116.5" y="424">Lead</text>
+  <path class="logical" d="M178 419 H206" marker-end="url(#logical-arrow)"/>
+  <rect class="node" x="206" y="399" width="123" height="40" rx="8"/>
+  <text class="label" x="267.5" y="424">Expert</text>
+  <path class="logical" d="M329 419 H357" marker-end="url(#logical-arrow)"/>
+  <rect class="node" x="357" y="399" width="123" height="40" rx="8"/>
+  <text class="label" x="418.5" y="424">Critic</text>
+  <path class="rework" d="M480 419 H508" marker-end="url(#rework-arrow)"/>
+  <rect class="node" x="508" y="399" width="123" height="40" rx="8"/>
+  <text class="label" x="569.5" y="424">Expert</text>
+  <path class="logical" d="M631 419 H659" marker-end="url(#logical-arrow)"/>
+  <rect class="node" x="659" y="399" width="123" height="40" rx="8"/>
+  <text class="label" x="720.5" y="424">Critic</text>
+  <path class="logical" d="M782 419 H810" marker-end="url(#logical-arrow)"/>
+  <rect class="teal-node" x="810" y="399" width="123" height="40" rx="8"/>
+  <text class="label" x="871.5" y="424">Lead</text>
+  <text class="sub" x="500" y="459">Assign → draft → reject missing recovery → revise → accept → close</text>
+  <text class="sub" x="500" y="506">Each handover: CAS state write, then durable message. No native continuation or external scheduler.</text>
+</svg>
