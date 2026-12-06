@@ -114,3 +114,5 @@ recording reports are included. The marketing replay is illustrative; the live
 video shows the actual six simulator endpoints and a continuous browser through
 the existing driver’s stop/restart/recovery, including stale data and reconnect.
 CI uses runner-provided FFmpeg/ffprobe and Chrome; these are example-only tools.
+
+Presentation mode is a dedicated branded explainer: enter Presentation and press Space to play/pause, Escape to return. The eight story scenes are bookended by opening and closing titles. Active deliveries use moving particles; queued work stays still. The recording targets 24 capture frames per second, with achieved cadence reported separately from the encoded 30 fps MP4. Live view still uses the original bounded snapshots and events. The marketing film remains explicitly illustrative.

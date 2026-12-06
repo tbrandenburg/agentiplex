@@ -24,12 +24,12 @@ export async function beginRecording(cdp,output,name){
     try{
       while(running){
         const start=performance.now();
-        const {data}=await cdp('Page.captureScreenshot',{format:'jpeg',quality:90,fromSurface:true,captureBeyondViewport:false});
+        const {data}=await cdp('Page.captureScreenshot',{format:'jpeg',quality:88,fromSurface:true,captureBeyondViewport:false,optimizeForSpeed:true});
         const file='frame-'+String(frames.length).padStart(6,'0')+'.jpg';
         const at=(start-started)/1000;
         await writeFile(join(work,file),Buffer.from(data,'base64'));
         frames.push({file,at});
-        if(running)await delay(Math.max(0,1000/12-(performance.now()-start)));
+        if(running)await delay(Math.max(0,1000/24-(performance.now()-start)));
       }
     }catch(error){failure=error;}
   })();
@@ -65,7 +65,7 @@ export async function beginRecording(cdp,output,name){
         await mkdir(keyframes,{recursive:true});
         for(let i=0;i<markers.length;i++){
           const m=markers[i];
-          const at=Math.min(duration-.15,m.at+.35);
+          const at=Math.min(duration-.15,m.at+.8);
           const filename='scene-'+String(i+1).padStart(2,'0')+'.png';
           exec('ffmpeg',['-hide_banner','-loglevel','error','-y','-ss',at.toFixed(3),'-i',movie,'-frames:v','1','-threads','1',join(keyframes,filename)]);
           m.keyframe=filename;m.keyframeAt=at;

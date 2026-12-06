@@ -81,13 +81,21 @@ try {
     await click('Presentation');
     await capture('record-replay-start');
     recording=await beginRecording(cdp,out,'marketing-replay');
-    recording.mark('scene 1: discovery');
     await click('Play story');
+    await eventually(()=>evaluate('!!document.querySelector(".film-card.opening")'));
+    recording.mark('opening title');
+    await eventually(()=>evaluate('!document.querySelector(".film-card")'),8000);
+    recording.mark('scene 1: discovery',{heading:await evaluate('document.querySelector(".intro h2").textContent'),metrics:await evaluate(metrics)});
     for(let i=2;i<=8;i++){
       await eventually(()=>evaluate('document.querySelector(".status").textContent==="Scene '+i+' / 8"'),12000);
-      recording.mark('scene '+i,{heading:await evaluate('document.querySelector("h2").textContent'),metrics:await evaluate(metrics)});
+      assert(await evaluate('document.querySelector(".header-actions").getBoundingClientRect().width===0 && !document.querySelector(".react-flow__controls")'),'Presentation controls visible');
+      if([3,4,5].includes(i))await eventually(()=>evaluate('document.querySelectorAll(".message-particle").length>0'));
+      else assert(await evaluate('document.querySelectorAll(".message-particle").length===0'),'Particles without active delivery');
+      recording.mark('scene '+i,{heading:await evaluate('document.querySelector(".intro h2").textContent'),metrics:await evaluate(metrics)});
     }
-    await delay(5500);
+    await eventually(()=>evaluate('!!document.querySelector(".film-card.closing")'),12000);
+    recording.mark('closing title');
+    await delay(4000);
     const complete=recording;recording=null;
     await complete.finish();
   } else if(phase==='record-live'){
