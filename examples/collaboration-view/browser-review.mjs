@@ -88,9 +88,18 @@ try {
   if(phase==='public'){
     assert(await evaluate('!!document.querySelector("main.public-replay") && !document.querySelector(".switch")'),'Production must be replay-only');
     await capture('public-desktop');
+    const desktopAlignment=await evaluate('(()=>{const box=e=>e.getBoundingClientRect();const cards=[...document.querySelectorAll(".agent-card")].map(box).sort((a,b)=>a.y-b.y);const hub=box(document.querySelector(".hub"));const mid=(cards[2].top+cards[2].bottom)/2;return {hubCenterDelta:Math.abs((hub.top+hub.bottom)/2-mid),sceneCount:document.querySelectorAll(".scene-button").length,metricHeights:[...document.querySelectorAll(".metric")].map(e=>box(e).height),panelDelta:Math.abs(box(document.querySelector(".network")).bottom-box(document.querySelector(".activity")).bottom)}})()');
+    assert(desktopAlignment.hubCenterDelta<2,'Hub is not vertically centered');
+    assert.equal(desktopAlignment.sceneCount,8);
+    assert(Math.max(...desktopAlignment.metricHeights)-Math.min(...desktopAlignment.metricHeights)<2,'Metric heights differ');
+    assert(desktopAlignment.panelDelta<2,'Workspace panel bottoms do not align');
+    await evaluate('document.querySelectorAll(".scene-button")[6].click()');
+    await eventually(()=>evaluate('document.querySelector(".status").textContent==="Scene 7 / 8"'));
+    await capture('public-desktop-restart');
+    await click('Restart');
     await cdp('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
     await cdp('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:1});
-    await delay(400);
+    await eventually(()=>evaluate('document.querySelectorAll(".overview-agent").length===6'));
     const horizontal='document.documentElement.scrollWidth<=innerWidth+1';
     assert(await evaluate(horizontal),'Mobile horizontal overflow');
     assert(await evaluate('document.querySelector(".transport").getBoundingClientRect().top<document.querySelector(".graph").getBoundingClientRect().top'),'Replay controls must precede graph');
@@ -100,6 +109,15 @@ try {
       await writeFile(join(out,name+'.png'),Buffer.from(image.data,'base64'));
     }
     await mobileCapture('public-phone');
+    const mobileAlignment=await evaluate('(()=>{const r=e=>e.getBoundingClientRect();const m=[...document.querySelectorAll(".metric")].map(r);const container=r(document.querySelector(".metrics"));return {lastRowFullWidth:Math.abs(m[4].right-container.right)<2&&Math.abs(m[3].left-container.left)<2,firstRowAligned:Math.abs(m[0].top-m[1].top)<2&&Math.abs(m[1].top-m[2].top)<2,secondRowAligned:Math.abs(m[3].top-m[4].top)<2,agentCount:document.querySelectorAll(".overview-agent").length}})()');
+    assert(mobileAlignment.lastRowFullWidth&&mobileAlignment.firstRowAligned&&mobileAlignment.secondRowAligned,'Mobile metric grid is not aligned');
+    await evaluate('document.querySelector(".network").scrollIntoView({block:"start"})');
+    await mobileCapture('public-phone-network');
+    await click('Network map');
+    await eventually(()=>evaluate(visibleAgents));
+    await click('Agent cards');
+    await eventually(()=>evaluate('document.querySelectorAll(".overview-agent").length===6'));
+    await evaluate('window.scrollTo(0,0)');
     await click('Play story');
     await eventually(()=>evaluate('document.querySelector(".status").textContent==="Scene 2 / 8"'),10000);
     await click('Pause');
@@ -116,6 +134,7 @@ try {
     assert(requests.every(url=>url.startsWith('http://127.0.0.1:4173/agentiplex/')||url.startsWith('data:')),'Public replay requested an external or non-site resource: '+JSON.stringify(requests));
     assert(!requests.some(url=>url.includes('/api/v1/')),'Public replay attempted a daemon API request');
     await writeFile(join(out,'public-network.json'),JSON.stringify(requests,null,2));
+    await writeFile(join(out,'public-alignment.json'),JSON.stringify({desktop:desktopAlignment,mobile:mobileAlignment},null,2));
     console.log('PASS: nested static build, mobile layout and playback, presentation exit, zero API requests');
   } else if(phase==='record-replay'){
     await click('Presentation');
