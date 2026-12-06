@@ -89,8 +89,9 @@ The existing Checks/examples job captures 1920×1080 Chromium screenshots in
 scenes, presentation mode and the real six-agent engineering demo at the
 queued, post-daemon-restart and recovered checkpoints. JSON snapshots and
 layout measurements accompany screenshots. The real demo uses the same
-original quality delivery ID through all three checkpoints. Each live capture
-opens a fresh observer, so this is not yet a same-browser reconnect test.
+original quality delivery ID through all three checkpoints. The checkpoint PNGs use fresh observers; a separate continuous live recording
+uses one browser through daemon disconnect and recovery and asserts stale and
+reconnected UI states. Both use the same existing demo driver.
 
 To reproduce locally after dependency installation:
 
@@ -100,3 +101,16 @@ bash examples/collaboration-view/review.sh /tmp/agentiplex-review
 
 Run from the repository root with ports 5173 and 18080–18086 free, the existing
 engineering demo prerequisites and Chrome (`CHROME_BIN` overrides the executable).
+
+### Video artifacts
+
+CI also records the actual rendered Chromium viewport, including animated edges,
+using monotonic timestamps at a target capture cadence of 12 fps (actual cadence
+is recorded). FFmpeg encodes 1920×1080 30 fps H.264 MP4 masters; this resamples the
+capture rather than claiming 30 unique source frames per second. The marketing
+replay is also encoded as a looping 960×540 12 fps GIF. Both are silent. Video
+contact sheets, keyframes extracted from the encoded video and timestamped JSON
+recording reports are included. The marketing replay is illustrative; the live
+video shows the actual six simulator endpoints and a continuous browser through
+the existing driver’s stop/restart/recovery, including stale data and reconnect.
+CI uses runner-provided FFmpeg/ffprobe and Chrome; these are example-only tools.

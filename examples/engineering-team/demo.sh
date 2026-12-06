@@ -166,6 +166,27 @@ if [[ -z "$opencode" ]]; then members+=(architect); fi
 write_config
 start_daemon
 echo "Dashboard: $server/ui/"
+# Optional visual review: one continuous browser observer through the actual
+# scenario, including daemon disconnect and recovery. No extra agent driver.
+review_checkpoint() {
+  [[ -n "$review_dir" ]] || return 0
+  local phase=$1 deadline=$((SECONDS+45))
+  printf '%s\n' "$phase" >"$work/review-control/phase.tmp"
+  mv "$work/review-control/phase.tmp" "$work/review-control/phase"
+  while [[ "$(cat "$work/review-control/ack" 2>/dev/null || true)" != "$phase" ]]; do
+    kill -0 "$record_pid" 2>/dev/null || { echo "Review recorder exited at $phase" >&2; return 1; }
+    (( SECONDS < deadline )) || { echo "Review recorder timed out at $phase" >&2; return 1; }
+    sleep .2
+  done
+}
+if [[ -n "$review_dir" ]]; then
+  mkdir "$work/review-control"
+  node examples/collaboration-view/browser-review.mjs "$review_dir" record-live "$work/review-control" &
+  record_pid=$!
+  record_index=${#pids[@]}
+  pids+=("$record_pid")
+  review_checkpoint ready
+fi
 
 echo "1. Discovery: six registered agents, two testing skills and standard catalog"
 cli agents list | jq -e 'length == 6' >/dev/null
@@ -213,21 +234,28 @@ while :; do
   sleep .2
 done
 show "$pending"
+review_checkpoint queued
 if [[ -n "$review_dir" ]]; then node examples/collaboration-view/browser-review.mjs "$review_dir" queued "$id"; fi
 stop_child "$daemon_index"
+review_checkpoint stale
 start_daemon
 cli agents list | jq -e 'length==6' >/dev/null
 cli messages status "$id" | jq -e '.state=="queued"' >/dev/null
+review_checkpoint restarted
 if [[ -n "$review_dir" ]]; then node examples/collaboration-view/browser-review.mjs "$review_dir" restarted "$id"; fi
 echo "7. Restart Quality; observe original delivery complete"
 start_agent quality quality "$port_quality"
 done_delivery=$(wait_state "$id" completed 60); show "$done_delivery"
+review_checkpoint recovered
 echo "8. Verify live console data and durable event replay"
 html=$(http "$server/ui/")
 grep -q 'Agent collaboration console' <<<"$html"
 http "$server/api/v1/deliveries?limit=50" | jq -e 'length==7 and all(.[];.state=="completed") and all(.[];has("text")|not)' >/dev/null
 http "$server/api/v1/events" | jq -e 'length>0' >/dev/null
-if [[ -n "$review_dir" ]]; then node examples/collaboration-view/browser-review.mjs "$review_dir" recovered "$id"; fi
+if [[ -n "$review_dir" ]]; then
+  wait "$record_pid"; pids[$record_index]=""
+  node examples/collaboration-view/browser-review.mjs "$review_dir" recovered "$id"
+fi
 if $browser; then node examples/engineering-team/browser-check.mjs "$server"; fi
 echo "PASS: all seven operations completed; offline recovery and restart verified."
 echo "Simulated outputs are fixtures, NOT executed tests, repository changes or safety evidence."

@@ -88,8 +88,10 @@ jobs:
           corepack pnpm install --frozen-lockfile --ignore-scripts
           corepack pnpm test
           corepack pnpm build
-      - name: Simulated engineering team and dashboard
+      - name: Simulated engineering team, dashboard and video review
         run: |
+          command -v ffmpeg
+          command -v ffprobe
           node --check internal/dashboard/static/bootstrap.js
           node --check examples/engineering-team/browser-check.mjs
           bash examples/collaboration-view/review.sh "$RUNNER_TEMP/collaboration-review"

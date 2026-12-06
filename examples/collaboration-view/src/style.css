@@ -25,7 +25,7 @@ h1,h2,h3,p{margin:0}h1{font-size:26px;letter-spacing:-.7px}h1 span{color:var(--m
 .legend{display:flex;flex-wrap:wrap;gap:13px;align-items:center;padding:11px 15px;font-size:11px;color:var(--muted);border-top:1px solid var(--border)}.legend span{display:inline-flex;gap:5px;align-items:center}.legend i{width:7px;height:7px;border-radius:50%}
 .activity{display:flex;flex-direction:column;min-width:0}.activity ol{list-style:none;padding:0 14px;margin:0;max-height:clamp(420px,57vh,710px);overflow:auto}.activity li{border-bottom:1px solid var(--border);padding:12px 2px;display:grid;gap:5px}.activity li div{display:flex;gap:8px;align-items:center;min-width:0}.activity li strong{font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.activity li small,.activity time{font-size:11px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.sequence{color:var(--teal);font:11px ui-monospace,monospace}.muted{color:var(--muted);padding:16px;font-size:13px}
 .transport{justify-content:flex-start;gap:10px}.transport input{flex:1;min-width:60px;accent-color:var(--teal)}.transport span,footer{font-size:12px;color:var(--muted)}footer{border-top:1px solid var(--border);padding-top:10px}a{color:var(--teal);text-decoration:none}a:hover{text-decoration:underline}
-.presentation .switch,.presentation .transport,.presentation footer{display:none}.presentation .graph{height:clamp(440px,65vh,820px)}.presentation .activity ol{max-height:65vh}
+.presentation .switch,.presentation .transport,.presentation footer{display:none}.presentation .graph{height:clamp(390px,calc(100vh - 440px),640px)}.presentation .activity ol{max-height:clamp(390px,calc(100vh - 440px),640px)}
 @media(max-width:1000px){main{padding:18px;gap:12px}.header{align-items:flex-start;flex-wrap:wrap}.workspace{grid-template-columns:1fr}.activity ol{max-height:220px}.metrics{grid-template-columns:repeat(3,1fr)}}
 @media(max-width:600px){main{padding:12px}.header-actions{flex-wrap:wrap}.intro{align-items:flex-start;flex-direction:column}h1{font-size:22px}h1 span{font-size:15px}.metrics{grid-template-columns:repeat(2,1fr)}.metric{padding:10px}.graph{height:420px}.legend{gap:7px}.panel-title span{font-size:10px}}
 @media(prefers-reduced-motion:reduce){.react-flow__edge.animated path{animation:none!important}}
@@ -33,3 +33,6 @@ h1,h2,h3,p{margin:0}h1{font-size:26px;letter-spacing:-.7px}h1 span{color:var(--m
 /* React Flow's wrapper and target handle must not inherit agent-card styles. */
 .graph .react-flow__node-hub,.graph .react-flow__node-target{background:transparent;border:0;padding:0;box-shadow:none;border-radius:0;width:auto}
 .graph .react-flow__handle{min-width:0;min-height:0;padding:0;border-radius:50%;box-shadow:none}
+
+/* Keep the timeline heading readable at recording resolution. */
+.activity .panel-title h3{white-space:nowrap;flex-shrink:0}

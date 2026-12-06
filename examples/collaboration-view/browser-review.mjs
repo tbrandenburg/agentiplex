@@ -6,15 +6,16 @@ import { mkdir, mkdtemp, readFile, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
+import { beginRecording } from './recording.mjs';
 
 const [out, phase, deliveryId] = process.argv.slice(2);
-assert(out && ['replay','queued','restarted','recovered'].includes(phase), 'Expected output directory and review phase');
+assert(out && ['replay','queued','restarted','recovered','record-replay','record-live'].includes(phase), 'Expected output directory and review phase');
 const profile=await mkdtemp(join(tmpdir(),'agentiplex-review-'));
 await mkdir(out,{recursive:true});
 const flags=['--headless','--disable-dev-shm-usage','--remote-debugging-port=0','--user-data-dir='+profile,'about:blank'];
 if(process.env.CI==='true') flags.unshift('--no-sandbox');
 const chrome=spawn(process.env.CHROME_BIN || 'google-chrome',flags,{stdio:'ignore'});
-let spawnError,ws;
+let spawnError,ws,recording;
 chrome.on('error',e=>{spawnError=e;});
 const exited=new Promise(resolve=>chrome.once('close',resolve));
 const notes=[];
@@ -64,7 +65,7 @@ try {
   await eventually(()=>evaluate(visibleAgents));
   async function capture(name){
     await evaluate('document.fonts.ready.then(()=>true)');
-    await eventually(()=>evaluate('(()=>{const g=document.querySelector(".graph").getBoundingClientRect();const nodes=[...document.querySelectorAll(".agent-card,.hub")].map(e=>e.getBoundingClientRect());return nodes.length===7 && nodes.every(n=>n.width>100 && n.left>=g.left-2 && n.right<=g.right+2 && n.top>=g.top-2 && n.bottom<=g.bottom+2)})()'));
+    await eventually(()=>evaluate('(()=>{const g=document.querySelector(".graph").getBoundingClientRect();const nodes=[...document.querySelectorAll(".agent-card,.hub")].map(e=>e.getBoundingClientRect());return nodes.length===7 && nodes.every(n=>n.width>100 && n.left>=g.left+8 && n.right<=g.right-8 && n.top>=g.top+8 && n.bottom<=g.bottom-8)})()'));
     await delay(300);
     const image=await cdp('Page.captureScreenshot',{format:'png',fromSurface:true,captureBeyondViewport:false});
     const bytes=Buffer.from(image.data,'base64');
@@ -72,9 +73,47 @@ try {
     await writeFile(join(out,name+'.png'),bytes);
     const layout=await evaluate('(()=>{const box=e=>{const r=e.getBoundingClientRect();return {x:r.x,y:r.y,width:r.width,height:r.height,bottom:r.bottom}};return {viewport:[innerWidth,innerHeight],pageHeight:document.documentElement.scrollHeight,heading:document.querySelector("h2").textContent,metrics:'+metrics+',graph:box(document.querySelector(".graph")),nodes:[...document.querySelectorAll(".agent-card,.hub")].map(e=>({label:e.querySelector("strong").textContent,...box(e)})),edges:document.querySelectorAll(".react-flow__edge").length,legend:box(document.querySelector(".legend")),timeline:box(document.querySelector(".activity")),status:document.querySelector(".status").innerText}})()');
     notes.push({file:name+'.png',...layout});
+    assert(layout.pageHeight<=1080,'Page exceeds recording viewport');
+    assert(layout.legend.bottom<=1080 && layout.timeline.bottom<=1080,'Panel clipped');
     console.log('Captured '+name+'.png',JSON.stringify(layout.metrics));
   }
-  if(phase==='replay'){
+  if(phase==='record-replay'){
+    await click('Presentation');
+    await capture('record-replay-start');
+    recording=await beginRecording(cdp,out,'marketing-replay');
+    recording.mark('scene 1: discovery');
+    await click('Play story');
+    for(let i=2;i<=8;i++){
+      await eventually(()=>evaluate('document.querySelector(".status").textContent==="Scene '+i+' / 8"'),12000);
+      recording.mark('scene '+i,{heading:await evaluate('document.querySelector("h2").textContent'),metrics:await evaluate(metrics)});
+    }
+    await delay(5500);
+    const complete=recording;recording=null;
+    await complete.finish();
+  } else if(phase==='record-live'){
+    const control=deliveryId;
+    assert(control,'Expected private control directory');
+    await click('Live local demo');
+    await eventually(()=>evaluate(visibleAgents+' && document.querySelector(".status").innerText.includes("SSE connected") && document.querySelector(".status").innerText.includes("Snapshot current")'));
+    await click('Presentation');
+    await capture('record-live-start');
+    recording=await beginRecording(cdp,out,'live-collaboration');
+    recording.mark('discovery',{metrics:await evaluate(metrics)});
+    await writeFile(join(control,'ack'),'ready');
+    const status='document.querySelector(".status").innerText';
+    for(const checkpoint of ['queued','stale','restarted','recovered']){
+      await eventually(async()=> (await readFile(join(control,'phase'),'utf8')).trim()===checkpoint,120000);
+      const current='('+status+').includes("Snapshot current") && ('+status+').includes("SSE connected")';
+      const condition=checkpoint==='stale'?'('+status+').includes("Snapshot stale")':
+        current+' && ('+metrics+')["Queued"]==='+ (checkpoint==='recovered'?0:1) +' && ('+metrics+')["Completed"]==='+ (checkpoint==='recovered'?12:11);
+      await eventually(()=>evaluate(condition),25000);
+      recording.mark(checkpoint,{status:await evaluate(status),metrics:await evaluate(metrics)});
+      await delay(checkpoint==='recovered'?3500:1500);
+      await writeFile(join(control,'ack'),checkpoint);
+    }
+    const complete=recording;recording=null;
+    await complete.finish();
+  } else if(phase==='replay'){
     const names=['discovery','queued','accepted','handoff','pool','offline','restart','recovered'];
     for(let i=0;i<names.length;i++){
       await evaluate('(()=>{const e=document.querySelector("input[type=range]");Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value").set.call(e,'+i+');e.dispatchEvent(new Event("input",{bubbles:true}));return true})()');
@@ -129,6 +168,7 @@ try {
   }
   throw error;
 } finally {
+  if(recording)await recording.finish({encode:false}).catch(()=>{});
   ws?.close();
   if(chrome.pid)chrome.kill();
   await Promise.race([exited,delay(3000)]);

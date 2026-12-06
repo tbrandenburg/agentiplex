@@ -4,6 +4,8 @@ set -Eeuo pipefail
 cd "$(dirname "$0")/../.."
 out=$(realpath -m "$1")
 mkdir -p "$out"
+command -v ffmpeg >/dev/null
+command -v ffprobe >/dev/null
 # Start the already-installed Vite executable directly so the shell owns its PID.
 (cd examples/collaboration-view && exec node node_modules/vite/bin/vite.js) >"$out/vite.log" 2>&1 &
 vite_pid=$!
@@ -26,4 +28,5 @@ done
 $ready
 # Check the replay before any daemon or simulated endpoint exists.
 node examples/collaboration-view/browser-review.mjs "$out" replay
+node examples/collaboration-view/browser-review.mjs "$out" record-replay
 bash examples/engineering-team/demo.sh --check --browser-check --collaboration-review "$out" 2>&1 | tee "$out/engineering-demo.log"
