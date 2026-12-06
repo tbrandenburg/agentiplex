@@ -92,9 +92,7 @@ jobs:
         run: |
           node --check internal/dashboard/static/bootstrap.js
           node --check examples/engineering-team/browser-check.mjs
-          make demo-check DEMO_ARGS=--browser-check
-      - name: Capture React Flow replay and live recovery screenshots
-        run: bash examples/collaboration-view/review.sh "$RUNNER_TEMP/collaboration-review"
+          bash examples/collaboration-view/review.sh "$RUNNER_TEMP/collaboration-review"
       - name: Upload visual review artifacts
         if: always()
         uses: actions/upload-artifact@v4

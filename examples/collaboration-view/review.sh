@@ -26,4 +26,4 @@ done
 $ready
 # Check the replay before any daemon or simulated endpoint exists.
 node examples/collaboration-view/browser-review.mjs "$out" replay
-bash examples/engineering-team/demo.sh --check --collaboration-review "$out" | tee "$out/engineering-demo.log"
+bash examples/engineering-team/demo.sh --check --browser-check --collaboration-review "$out" 2>&1 | tee "$out/engineering-demo.log"

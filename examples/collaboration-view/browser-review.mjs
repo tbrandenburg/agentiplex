@@ -90,13 +90,17 @@ try {
   } else {
     assert(deliveryId,'Live review requires original quality delivery ID');
     const endpoint='http://127.0.0.1:18080/api/v1/dashboard';
-    const response=await fetch(endpoint);
-    assert(response.ok,'Live dashboard endpoint');
-    const snapshot=await response.json();
+    const expected=phase==='recovered'?'completed':'queued';
+    // An unavailable endpoint may briefly be in an attempting state during
+    // normal retry backoff. Wait for the real queued observation.
+    const snapshot=await eventually(async()=>{
+      const response=await fetch(endpoint);
+      assert(response.ok,'Live dashboard endpoint');
+      const value=await response.json();
+      return value.deliveries.find(d=>d.id===deliveryId)?.state===expected && value;
+    });
     assert.equal(snapshot.agents.length,6);
     assert.equal(snapshot.deliveries.length,7);
-    const expected=phase==='recovered'?'completed':'queued';
-    assert.equal(snapshot.deliveries.find(d=>d.id===deliveryId)?.state,expected);
     assert.equal(snapshot.deliveries.find(d=>d.kind==='broadcast').children.length,6);
     await writeFile(join(out,'live-'+phase+'-snapshot.json'),JSON.stringify(snapshot,null,2));
     await click('Live local demo');
