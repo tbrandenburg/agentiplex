@@ -8,12 +8,17 @@
 [![Go](https://img.shields.io/badge/Go-1.26%2B-00ADD8?logo=go&logoColor=white)](https://go.dev/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-**Discover, message and coordinate independent agents — with durable state and delivery.**
-Agentiplex is lightweight, open-source collaboration middleware. Connect native A2A
-endpoints, managed ACP sessions and external AHP chats; let your agents own their
-work through shared MCP collaboration tools.
+**The communication layer for autonomous AI agent teams.**
 
-[Quick start](#quick-start) · [Contract collaboration](#contract-driven-collaboration) · [Examples](#examples) · [Architecture](#architecture) · [Deploy](#installation-and-deployment) · [Docs](#documentation)
+Connect independent agents across runtimes and machines. Agentiplex is lightweight,
+self-hosted, open-source middleware for agent discovery, durable messaging, shared
+state and collaboration. Agents own their reasoning and workflows; Agentiplex
+keeps their communication and progress recoverable.
+
+Works with native A2A endpoints, managed ACP sessions, external AHP chats and MCP
+collaboration tools. No prescribed model or workflow engine.
+
+[Try the demo](#quick-start) · [Contract collaboration](#contract-driven-collaboration) · [Examples](#examples) · [Architecture](#architecture) · [Deploy](#installation-and-deployment) · [Docs](#documentation)
 
 ![Agentiplex architecture: one durable core, native A2A, ACP and AHP execution, and authenticated MCP collaboration](docs/assets/architecture.svg)
 
@@ -21,6 +26,21 @@ work through shared MCP collaboration tools.
 [Run this mixed-protocol team](examples/mixed-team/README.md).
 
 ## Why Agentiplex?
+
+Use Agentiplex when independently running agents need to discover each other,
+coordinate work across sessions and recover from interruptions — without replacing
+their existing runtimes.
+
+| If you need… | Use… |
+| --- | --- |
+| Model calls, tools and agent reasoning | Your existing agent runtime or framework |
+| A predefined workflow or DAG | A workflow engine, optionally alongside Agentiplex |
+| Durable agent-to-agent communication and shared state | Agentiplex |
+
+A message broker alone provides transport and storage; Agentiplex builds agent
+registration, skill discovery, delivery receipts, worker pools and collaboration
+tools on top of NATS JetStream. See [architecture](docs/ARCH.md) and
+[delivery semantics](docs/COLLABORATION.md).
 
 **One small CLI. No prescribed workflow, model or agent runtime.**
 
@@ -52,6 +72,9 @@ communication and persistence. See [collaboration primitives](docs/COLLABORATION
 
 ## Quick start
 
+Start with a six-agent simulated team — no model, API key or provider account.
+Choose either the native demo or the existing secure Docker Compose demo.
+
 ### Simulated team (no model or API key)
 
 Start six deterministic A2A agents and the dashboard in three lines.
@@ -67,6 +90,21 @@ pool dispatch, offline delivery and restart recovery. Ctrl-C stops the demo;
 `make demo-check` runs it noninteractively.
 Requires Git, Go 1.26+, GNU Make, Bash, curl, jq and Node/npm.
 [Demo guide](docs/DEMO.md).
+
+### Docker Compose (no local Go or Node installation)
+
+From the cloned repository, with Docker Compose v2, Make, Bash and OpenSSL:
+
+```sh
+make compose-up
+```
+
+This builds the demo images and starts six simulated agents, Agentiplex and
+persistent NATS JetStream on an isolated network. Open the dashboard at
+[https://localhost:18443/ui/](https://localhost:18443/ui/).
+The first build downloads dependencies. Follow the [container demo guide](docs/DEMO.md#container-team)
+for explicit CA trust, viewer credentials, sending a message from the container,
+and cleanup. `make compose-down` stops the team and retains its data.
 
 > [!IMPORTANT]
 > Run local examples only on loopback in a trusted, disposable environment.
@@ -417,7 +455,7 @@ Declare agents, groups and pools in YAML or register dynamically using the CLI/A
 
 ## Project status
 
-**v0.1 — MVP stabilization.** Native A2A, managed ACP and external AHP execution,
+**Pre-1.0 — MVP stabilization.** See [current releases](https://github.com/tbrandenburg/agentiplex/releases). Native A2A, managed ACP and external AHP execution,
 MCP collaboration, durable state, dashboard and single-daemon deployment are
 implemented. [Mixed collaboration](examples/mixed-team/README.md) is verified
 with deterministic and real-model inference. Distributed ownership, HA and

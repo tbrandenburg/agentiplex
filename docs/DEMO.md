@@ -60,4 +60,47 @@ See [DASHBOARD.md](DASHBOARD.md) for AMIS schema, build-time assets, themes and 
 
 ## Container team
 
-See [DEPLOYMENT.md](DEPLOYMENT.md) for the six independent simulators on an isolated Docker Compose network with authenticated Agentiplex, TLS and a persistent external JetStream volume. The native scripted demonstration is unchanged.
+Try the same six independent simulated roles without installing Go, Node or a
+local Agentiplex CLI. Requires a cloned repository, Docker Compose v2, Make,
+Bash and OpenSSL. Run from the repository root:
+
+```sh
+make compose-up
+```
+
+The existing Compose configuration builds the images, creates development
+credentials if missing, and starts the isolated team with authenticated
+Agentiplex, TLS and a persistent external JetStream volume. The first build may
+take several minutes. No provider account or model API key is needed.
+
+1. Open [https://localhost:18443/ui/](https://localhost:18443/ui/).
+   Trust `.demo-secrets/ca.crt` explicitly in a disposable browser profile;
+   do not bypass certificate verification. Sign in with username `viewer` and
+   the password stored in `.demo-secrets/viewer`. Keep credentials private.
+2. Use the CLI inside the daemon container to discover agents and send a message:
+
+   ```sh
+   docker compose -f examples/engineering-team/compose.yaml exec \
+     -e AGENTIPLEX_SERVER=https://localhost:8080 \
+     -e AGENTIPLEX_CA_FILE=/run/secrets/ca.crt \
+     -e AGENTIPLEX_TOKEN_FILE=/run/secrets/operator \
+     agentiplex agentiplex discover --skill architecture
+
+   docker compose -f examples/engineering-team/compose.yaml exec \
+     -e AGENTIPLEX_SERVER=https://localhost:8080 \
+     -e AGENTIPLEX_CA_FILE=/run/secrets/ca.crt \
+     -e AGENTIPLEX_TOKEN_FILE=/run/secrets/operator \
+     agentiplex agentiplex send architect "Review requirement 42" --wait
+   ```
+
+3. Inspect the delivery in the read-only dashboard. For a scripted,
+   assertion-driven restart recovery demonstration, use the native demo above;
+   Compose starts the services but does not automatically run that scenario.
+
+Stop the team with `make compose-down`. This retains data and credentials.
+Demo certificates expire after seven days; see [deployment instructions](DEPLOYMENT.md#compose)
+before restarting an older demo or intentionally resetting its data.
+Use synthetic inputs only and never reuse these development credentials for
+production. The simulators' ports are not published; do not attach untrusted
+containers to the demo network.
+
