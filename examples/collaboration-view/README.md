@@ -38,8 +38,10 @@ data. Use synthetic inputs; the admin event stream may contain identifiers.
 
 The graph consumes the existing bounded `/api/v1/dashboard` snapshot,
 polls every two seconds and refreshes on `/api/v1/events/stream` notifications.
-Browser EventSource reconnects using the last event ID; polling repairs event
-gaps. A failed fetch marks the previous snapshot stale and stops edge
+Browser EventSource reconnects using the last event ID on retryable disconnects.
+If the proxy returns an HTTP error that closes the stream, the observer opens a
+new stream after one second; retained notifications may replay. Polling repairs
+event gaps because snapshots, not stream notifications, determine graph state. A failed fetch marks the previous snapshot stale and stops edge
 animation; it never silently switches to replay. Registered agents and their
 last observed reachability are not inferred online status. Edges connect the
 middleware to observed delivery recipients, not guessed sender-to-recipient
