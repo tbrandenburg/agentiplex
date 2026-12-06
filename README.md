@@ -217,6 +217,22 @@ Inspired by [Syspilot's Contract Driven Development](https://github.com/enthali/
 and [Meta-Engineering Harnesses for AI-Native Software Production](https://arxiv.org/abs/2605.25665).
 Conceptual references, not protocol-conformance claims.
 
+### Distributed discussion (GitHub Actions)
+
+![Distributed discussion: one Agentiplex hub and three independent OpenCode runners, with authenticated A2A and MCP over HTTPS, local ACP and four Cloudflare Quick Tunnels](docs/assets/distributed-discussion.svg)
+
+Four GitHub-hosted runners collaborate through one daemon with embedded JetStream;
+a fifth runner selects free inference before the team starts. The agents own the
+living contract and handovers. No provider account, repository secrets or
+subscription required for this public-repository experiment.
+
+Open [Examples / Live / Distributed discussion](https://github.com/tbrandenburg/agentiplex/actions/workflows/distributed-discussion.yaml)
+and select **Run workflow** on `main` (or an enabled public fork).
+[Successful run](https://github.com/tbrandenburg/agentiplex/actions/runs/47632892863):
+all five jobs passed, with authenticated handovers and all five contract criteria
+accepted. Cloudflare terminates public TLS; use synthetic data only.
+[Setup, verification and limits](examples/discussion-team/README.md#distributed-discussion-manual-experiment).
+
 ### Native mixed-protocol team
 
 Run the verified A2A architect, ACP developer and AHP reviewer collaboration
@@ -251,6 +267,7 @@ Connect MCP hosts to `http://127.0.0.1:8080/mcp`.
 
 | Example | What it demonstrates |
 | --- | --- |
+| [Distributed discussion](#distributed-discussion-github-actions) | Free, authenticated A2A/MCP collaboration across four independent runners. |
 | [Native mixed team](examples/mixed-team/README.md) | A2A, ACP and AHP collaboration, authenticated handovers and restart recovery. |
 | [Simulated team](#simulated-team-no-model-or-api-key) | Deterministic communication, persistence and recovery (`make demo-team`). |
 | [Three-agent discussion](#three-real-agents) | Real agents, shared notes and a verdict. |
