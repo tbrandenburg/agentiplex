@@ -1,5 +1,7 @@
 # Examples: running real OpenCode agents
 
+For a separate [React Flow collaboration view](collaboration-view/README.md), use the illustrative replay for filming or observe the existing provider-free engineering demo live. No changes to the middleware or AMIS dashboard.
+
 For native A2A, ACP and AHP in one team without a gateway, see the
 [verified mixed-team quickstart](mixed-team/README.md).
 

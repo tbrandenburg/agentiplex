@@ -82,11 +82,33 @@ jobs:
           status=0
           env -u ACCEPT_FULL_ACCESS bash examples/repository-team/up.sh /nonexistent || status=$?
           test "$status" -eq 2
-      - name: Simulated engineering team and dashboard
+      - name: React Flow collaboration example
+        working-directory: examples/collaboration-view
+        run: |
+          corepack pnpm install --frozen-lockfile --ignore-scripts
+          corepack pnpm test
+          corepack pnpm build
+      - name: Install video encoder
+        run: |
+          if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends ffmpeg
+          fi
+          ffmpeg -version
+          ffprobe -version
+      - name: Simulated engineering team, dashboard and video review
         run: |
           node --check internal/dashboard/static/bootstrap.js
           node --check examples/engineering-team/browser-check.mjs
-          make demo-check DEMO_ARGS=--browser-check
+          bash examples/collaboration-view/review.sh "$RUNNER_TEMP/collaboration-review"
+      - name: Upload visual review artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: agentiplex-collaboration-review
+          path: ${{ runner.temp }}/collaboration-review/
+          if-no-files-found: warn
+          retention-days: 30
   container-compose:
     runs-on: ubuntu-latest
     timeout-minutes: 30

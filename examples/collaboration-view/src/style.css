@@ -1,0 +1,104 @@
+/* Colors inherit docs/assets/architecture.svg's dark tokens.
+   Navy canvas and teal accents match docs/assets/agentiplex-social-preview.jpg. */
+:root{color-scheme:dark;font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+  --bg:#0d1117;--panel:#161b22;--node:#21262d;--line:#8293aa;--text:#e6edf3;--muted:#aebdce;
+  --blue:#8eb8ff;--blue-bg:#182c49;--teal:#74ddc6;--teal-bg:#14352f;--purple:#d5b1ff;--purple-bg:#352448;
+  --border:#30404c;--navy:#081c29;--queued:#f3b95f;--attention:#ff8e8e;
+  background:var(--bg);color:var(--text);font-synthesis:none;}
+*{box-sizing:border-box}body{margin:0}button,input{font:inherit}button{cursor:pointer;background:var(--node);color:var(--text);border:1px solid var(--border);border-radius:8px;padding:9px 13px;font-size:13px;font-weight:600}button:hover{border-color:var(--teal)}button:focus-visible,a:focus-visible,input:focus-visible{outline:2px solid var(--teal);outline-offset:3px}button[aria-pressed=true],button.primary{color:#092c39;background:var(--teal);border-color:var(--teal)}
+main{max-width:1760px;margin:auto;padding:26px 32px 18px;display:grid;gap:18px}
+.header,.intro,.brand,.header-actions,.panel-title,.transport,footer{display:flex;align-items:center;justify-content:space-between;gap:16px}
+.brand-mark{color:var(--teal);font-size:52px;line-height:1}.brand{justify-content:flex-start;gap:14px}
+h1,h2,h3,p{margin:0}h1{font-size:26px;letter-spacing:-.7px}h1 span{color:var(--muted);font-weight:400;font-size:19px}
+.header p,.intro p{font-size:14px;color:var(--muted);margin-top:5px}.switch{display:flex;gap:4px;padding:4px;border:1px solid var(--border);border-radius:11px}
+.switch button:not([aria-pressed=true]){background:transparent;border-color:transparent}.intro{padding:18px 22px;background:var(--navy);border:1px solid var(--border);border-radius:12px;min-height:108px}
+.eyebrow{font-size:10px;font-weight:750;letter-spacing:1.6px;color:var(--teal);margin-bottom:7px}h2{font-size:25px;letter-spacing:-.4px}.status{border:1px solid var(--border);border-radius:8px;padding:10px 13px;font-size:13px;color:var(--teal);flex-shrink:0}.status small{display:block;color:var(--muted);margin-top:3px;font-size:11px}
+.metrics{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px}.metric{border:1px solid var(--border);background:var(--panel);border-radius:10px;padding:12px 15px;display:grid;gap:5px}
+.metric small{color:var(--muted);font-size:12px}.metric strong{font-size:26px;line-height:1.1;font-variant-numeric:tabular-nums}.metric.active strong{color:var(--blue)}.metric.queued strong{color:var(--queued)}.metric.success strong{color:var(--teal)}.metric.attention strong{color:var(--attention)}
+.workspace{display:grid;grid-template-columns:minmax(0,1fr) 295px;gap:14px}.panel{background:var(--panel);border:1px solid var(--border);border-radius:12px;overflow:hidden}.panel-title{padding:14px 16px;border-bottom:1px solid var(--border)}.panel-title h3{font-size:15px}.panel-title span{font-size:11px;color:var(--muted);text-align:right}
+.graph{height:clamp(390px,52vh,670px);background:var(--navy);--xy-background-color:var(--navy);--xy-controls-button-background-color:var(--node);--xy-controls-button-color:var(--text);--xy-controls-button-border-color:var(--border)}
+.graph .react-flow__handle{width:7px;height:7px;background:var(--line);border:1px solid var(--navy)}.graph .react-flow__controls button{padding:0}
+.hub,.agent-card{border:1px solid var(--border);border-radius:12px;padding:13px 15px;display:grid;gap:7px;background:var(--node);font-size:12px;color:var(--muted)}
+.hub{width:242px;text-align:center;background:var(--teal-bg);border:1.5px solid var(--teal);padding:16px}.hub strong{font-size:25px;color:var(--teal);letter-spacing:-.6px}.hub .eyebrow{font-size:9px;margin:0}.storage{padding:9px 4px;border:1px solid #35665e;border-radius:6px;color:var(--teal);font-size:11px}.hub.restarting{border-color:var(--queued);opacity:.85}
+.agent-card{width:228px;min-height:138px;gap:6px;box-shadow:0 6px 20px #0003}.agent-card strong{font-size:20px;line-height:1.2;color:var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.agent-card small,.observed{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.agent-card small{font-size:12px}.agent-card.active{border-color:var(--blue)}.agent-card.queued{border-color:var(--queued)}.agent-card.success{border-color:var(--teal)}.agent-card.attention{border-color:var(--attention)}
+.node-top{display:flex;align-items:center;justify-content:space-between}.protocol{background:#30404c;color:var(--text);border-radius:4px;padding:3px 6px;font-size:10px;text-transform:uppercase;max-width:185px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.protocol.a2a{background:var(--blue-bg);color:var(--blue)}.state-dot{height:9px;width:9px;border-radius:50%}.observed{font-size:10px;color:var(--muted)}.node-counts{font-size:10px;color:var(--text);border-top:1px solid var(--border);padding-top:7px}
+.legend{display:flex;flex-wrap:wrap;gap:13px;align-items:center;padding:11px 15px;font-size:11px;color:var(--muted);border-top:1px solid var(--border)}.legend span{display:inline-flex;gap:5px;align-items:center}.legend i{width:7px;height:7px;border-radius:50%}
+.activity{display:flex;flex-direction:column;min-width:0}.activity ol{list-style:none;padding:0 14px;margin:0;max-height:clamp(420px,57vh,710px);overflow:auto}.activity li{border-bottom:1px solid var(--border);padding:12px 2px;display:grid;gap:5px}.activity li div{display:flex;gap:8px;align-items:center;min-width:0}.activity li strong{font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.activity li small,.activity time{font-size:11px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.sequence{color:var(--teal);font:11px ui-monospace,monospace}.muted{color:var(--muted);padding:16px;font-size:13px}
+.transport{justify-content:flex-start;gap:10px}.transport input{flex:1;min-width:60px;accent-color:var(--teal)}.transport span,footer{font-size:12px;color:var(--muted)}footer{border-top:1px solid var(--border);padding-top:10px}a{color:var(--teal);text-decoration:none}a:hover{text-decoration:underline}
+.presentation .switch,.presentation .transport,.presentation footer{display:none}.presentation .graph{height:clamp(390px,calc(100vh - 440px),640px)}.presentation .activity ol{max-height:clamp(390px,calc(100vh - 440px),640px)}
+@media(max-width:1000px){main{padding:18px;gap:12px}.header{align-items:flex-start;flex-wrap:wrap}.workspace{grid-template-columns:1fr}.activity ol{max-height:220px}.metrics{grid-template-columns:repeat(3,1fr)}}
+@media(max-width:600px){main{padding:12px}.header-actions{flex-wrap:wrap}.intro{align-items:flex-start;flex-direction:column}h1{font-size:22px}h1 span{font-size:15px}.metrics{grid-template-columns:repeat(2,1fr)}.metric{padding:10px}.graph{height:420px}.legend{gap:7px}.panel-title span{font-size:10px}}
+@media(prefers-reduced-motion:reduce){.react-flow__edge.animated path{animation:none!important}}
+
+/* React Flow's wrapper and target handle must not inherit agent-card styles. */
+.graph .react-flow__node-hub,.graph .react-flow__node-target{background:transparent;border:0;padding:0;box-shadow:none;border-radius:0;width:auto}
+.graph .react-flow__handle{min-width:0;min-height:0;padding:0;border-radius:50%;box-shadow:none}
+
+/* Keep the timeline heading readable at recording resolution. */
+.activity .panel-title h3{white-space:nowrap;flex-shrink:0}
+
+/* Presentation is an editorial film view, not a second telemetry source. */
+.brand-mark{width:42px;height:48px;display:block;flex-shrink:0}
+.hub-mark{width:34px;height:38px;justify-self:center}
+.presentation .header-actions{display:none}
+.presentation .react-flow__attribution{font-size:10px}
+.film{max-width:1840px;padding:27px 38px 20px;gap:14px}
+.film .brand-mark{width:48px;height:54px}
+.film .header h1{font-size:32px;letter-spacing:-.7px}
+.film .header h1 span{display:none}
+.film .header p{font-size:17px}
+.film-header-tag{color:var(--teal);font-size:14px;font-weight:650;letter-spacing:1.5px}
+.film .intro{background:linear-gradient(110deg,#0d2934,#0a1a25 75%);padding:21px 26px;min-height:130px}
+.film .intro .eyebrow{font-size:11px;letter-spacing:1.4px;margin-bottom:8px}
+.film .intro h2{font-size:36px;letter-spacing:-1px;line-height:1.16}
+.film .intro p{font-size:19px;line-height:1.4;max-width:1260px}
+.film .status{font-size:15px}
+.film .metrics{gap:12px}
+.film .metric{padding:10px 17px}
+.film .metric small{font-size:14px}
+.film .metric strong{font-size:28px}
+.film .workspace{grid-template-columns:minmax(0,1fr) 340px;gap:16px}
+.film .graph{height:clamp(390px,calc(100vh - 452px),628px);background:radial-gradient(ellipse at 50% 50%,#123540 0,#081c29 68%)}
+.film .panel-title{padding:12px 17px}
+.film .panel-title h3{font-size:18px}
+.film .panel-title span{font-size:12px}
+.film .agent-card{background:linear-gradient(155deg,#1d2933,#17232c);min-height:138px;gap:4px;padding:11px 14px}
+.film .agent-card strong{font-size:24px;font-weight:700}
+.film .agent-card small{font-size:15px}
+.film .agent-card .observed{font-size:11px}
+.film .node-counts{font-size:12px;padding-top:5px}
+.film .protocol{font-size:11px}
+.film .hub{background:linear-gradient(160deg,#153f3d,#122a30);gap:5px;padding:12px}
+.film .hub strong{font-size:30px}
+.film .hub .eyebrow{font-size:10px;letter-spacing:1px}
+.film .hub .storage{font-size:12px;padding:8px 3px}
+.film .legend{font-size:13px;padding:10px 15px}
+.film .activity{background:linear-gradient(165deg,#17232d,#121b23)}
+.film .activity ol{max-height:none;padding:10px 14px;display:grid;gap:8px;overflow:auto}
+.film .activity li{border:1px solid transparent;border-radius:9px;padding:14px 12px;gap:8px;opacity:.72}
+.film .activity li.current-scene{border-color:#397e78;background:#173c3b;opacity:1}
+.film .activity li div{gap:10px}
+.film .activity li strong{font-size:18px;white-space:normal;line-height:1.25}
+.film .activity li small{font-size:15px;white-space:normal;line-height:1.4}
+.film .sequence{font-size:15px}
+.film-progress{padding:20px 19px;margin-top:auto;border-top:1px solid var(--border);display:grid;gap:10px;color:var(--muted)}
+.film-progress>span{font-size:11px;letter-spacing:1.3px;font-weight:650}
+.film-progress>div{display:grid;grid-template-columns:repeat(8,1fr);gap:5px}
+.film-progress i{height:5px;border-radius:3px;background:#34434e}
+.film-progress i.reached{background:var(--teal)}
+.film-progress small{font-size:13px}
+.film-card{position:fixed;inset:0;z-index:20;background:radial-gradient(ellipse at 55% 40%,#11434b 0,#0a232e 38%,#0d1117 82%);display:grid;place-items:center;text-align:center;padding:5vw;isolation:isolate}
+.film-card::before{content:"";position:absolute;inset:0;z-index:-1;background-image:radial-gradient(#5fdac536 1px,transparent 1px);background-size:35px 35px;mask-image:radial-gradient(ellipse,#000,transparent 75%)}
+.film-card-inner{display:grid;justify-items:center;gap:22px;max-width:1350px;animation:film-enter .65s ease-out both}
+.film-mark{width:140px;height:156px;filter:drop-shadow(0 0 28px #5fe0d039)}
+.film-kicker{font-size:19px;letter-spacing:4px;font-weight:700;color:var(--teal)}
+.film-card h2{font-size:clamp(54px,7vw,128px);line-height:1.05;letter-spacing:-4px}
+.film-tagline{font-size:clamp(24px,3vw,54px);line-height:1.22;color:var(--text);max-width:1200px}
+.film-capabilities{font-size:clamp(19px,1.8vw,32px);border:1px solid #347a76;color:var(--teal);border-radius:40px;padding:12px 34px;margin-top:12px}
+.film-url{font-size:26px;color:var(--muted)}
+.film-disclosure{position:absolute;bottom:40px;color:var(--muted);font-size:15px;letter-spacing:.6px}
+.film-card.closing h2{font-size:clamp(42px,5.1vw,96px)}
+.film-card.closing .film-tagline{color:var(--teal);font-size:clamp(34px,4.7vw,86px);font-weight:650;letter-spacing:-2px}
+@keyframes film-enter{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:translateY(0)}}
+@media(prefers-reduced-motion:reduce){.message-particle{display:none}.film-card-inner{animation:none}}
+@media(max-width:1000px){.film{padding:16px;gap:12px}.film .workspace{grid-template-columns:1fr}.film .intro h2{font-size:25px}.film .intro p{font-size:16px}.film-header-tag{display:none}.film .activity ol{max-height:230px}.film .graph{height:440px}}
