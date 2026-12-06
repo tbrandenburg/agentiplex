@@ -5,6 +5,7 @@ import react from '@vitejs/plugin-react';
 // TLS bypasses or public listener. Preview serves only the recorded example.
 const paths = new Set(['/api/v1/dashboard', '/api/v1/events/stream']);
 export default defineConfig({
+  base: './',
   plugins: [react(), {
     name: 'agentiplex-read-only-demo',
     configureServer(server) {
