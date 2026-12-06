@@ -23,25 +23,35 @@ type Client struct {
 	allowed map[string]bool
 	timeout time.Duration
 	tokens map[string]string
+	mcpKeys map[string]string
 	tls *tls.Config
 }
 
 func New(allowed []string, timeout time.Duration) (*Client, error) {
-	return NewWithCredentials(allowed,timeout,nil,"")
+	return NewWithCredentials(allowed,timeout,nil,nil,"")
 }
 
-func NewWithCredentials(allowed []string,timeout time.Duration,tokenFiles map[string]string,caFile string)(*Client,error){
+func NewWithCredentials(allowed []string,timeout time.Duration,tokenFiles, mcpKeyFiles map[string]string,caFile string)(*Client,error){
 	tlsConfig,err:=security.TLSConfig(caFile);if err!=nil{return nil,err}
-	c := &Client{allowed: map[string]bool{}, timeout: timeout,tokens:map[string]string{},tls:tlsConfig}
+	c := &Client{allowed: map[string]bool{}, timeout: timeout,tokens:map[string]string{},mcpKeys:map[string]string{},tls:tlsConfig}
 	for _, raw := range allowed {
 		u, err := security.ParseHTTPURL(raw)
 		if err != nil || (u.Path != "" && u.Path != "/") || u.RawPath != "" { return nil, errors.New("allowed origins must be HTTP(S) origins") }
 		c.allowed[security.HTTPOrigin(u)] = true
 	}
-	normalized,err:=security.NormalizeOutboundTokenFiles(tokenFiles);if err!=nil{return nil,err}
-	for key,path:=range normalized{
-		if _,err:=c.check(key);err!=nil{return nil,errors.New("outbound credentials require an allowed HTTPS origin")}
-		token,err:=security.ReadToken(path);if err!=nil{return nil,err};c.tokens[key]=token
+	for _, credential := range []struct {
+		files map[string]string
+		values map[string]string
+	}{{tokenFiles, c.tokens}, {mcpKeyFiles, c.mcpKeys}} {
+		normalized, err := security.NormalizeOutboundTokenFiles(credential.files)
+		if err != nil { return nil, err }
+		for origin, path := range normalized {
+			if _, err := c.check(origin); err != nil { return nil, errors.New("outbound credentials require an allowed HTTPS origin") }
+			if c.tokens[origin] != "" && credential.values[origin] == "" { return nil, errors.New("configure only one outbound credential scheme per HTTPS origin") }
+			value, err := security.ReadToken(path)
+			if err != nil { return nil, err }
+			credential.values[origin] = value
+		}
 	}
 	return c, nil
 }
@@ -59,10 +69,14 @@ func (c *Client) check(raw string) (*url.URL,error) {
 	return u,nil
 }
 
-type limitedTransport struct { base *http.Transport; origin string; token string }
+type limitedTransport struct { base *http.Transport; origin string; token string; mcpKey string }
 func (t limitedTransport) RoundTrip(r *http.Request) (*http.Response,error) {
 	if security.HTTPOrigin(r.URL) != t.origin { return nil,errors.New("unexpected request origin") }
-	if t.token!=""{r=r.Clone(r.Context());r.Header.Set("Authorization","Bearer "+t.token)}
+	if t.token!="" || t.mcpKey!="" {
+		r=r.Clone(r.Context())
+		if t.token!="" { r.Header.Set("Authorization","Bearer "+t.token) }
+		if t.mcpKey!="" { r.Header.Set("X-MCP-Key",t.mcpKey) }
+	}
 	resp,err := t.base.RoundTrip(r)
 	if err == nil { resp.Body = http.MaxBytesReader(nil, resp.Body, 256<<10) }
 	return resp,err
@@ -85,7 +99,7 @@ func (c *Client) httpClient(u *url.URL) (*http.Client, func()) {
 		}
 		return nil,last
 	}, TLSClientConfig:c.tls.Clone(), TLSHandshakeTimeout:5*time.Second, ResponseHeaderTimeout:c.timeout, DisableKeepAlives:true}
-	return &http.Client{Transport:limitedTransport{base:t,origin:security.HTTPOrigin(u),token:c.tokens[security.HTTPOrigin(u)]},Timeout:c.timeout,CheckRedirect:func(*http.Request,[]*http.Request)error{return http.ErrUseLastResponse}},t.CloseIdleConnections
+	return &http.Client{Transport:limitedTransport{base:t,origin:security.HTTPOrigin(u),token:c.tokens[security.HTTPOrigin(u)],mcpKey:c.mcpKeys[security.HTTPOrigin(u)]},Timeout:c.timeout,CheckRedirect:func(*http.Request,[]*http.Request)error{return http.ErrUseLastResponse}},t.CloseIdleConnections
 }
 
 func (c *Client) Resolve(ctx context.Context, raw string) (*proto.AgentCard,string,string,error) {

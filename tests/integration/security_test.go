@@ -108,19 +108,28 @@ func TestSecureHTTPRolesA2AAndMCP(t *testing.T){
 }
 
 func TestOutboundA2AOriginScopedCredential(t *testing.T){
+	for _, header := range []string{"Authorization", "X-MCP-Key"} {
+		t.Run(header, func(t *testing.T) { testOutboundA2ACredential(t, header) })
+	}
+}
+
+func testOutboundA2ACredential(t *testing.T, header string) {
 	token:=strings.Repeat("s",48)
 	target:=httptest.NewUnstartedServer(nil)
 	base:="https://"+target.Listener.Addr().String()
 	sim:=simagent.Handler(base,"secure-target","architecture",nil)
 	target.Config.Handler=http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
-		if r.Header.Get("Authorization")!="Bearer "+token{http.Error(w,"unauthorized",401);return}
+		want := token
+		otherHeader := "Authorization"
+		if header == "Authorization" { want = "Bearer "+token; otherHeader = "X-MCP-Key" }
+		if r.Header.Get(header)!=want || r.Header.Get(otherHeader)!="" {http.Error(w,"unauthorized",401);return}
 		sim.ServeHTTP(w,r)
 	})
 	target.StartTLS();defer target.Close()
 	dir:=t.TempDir()
 	ca:=secretFile(t,dir,"ca.crt",string(pem.EncodeToMemory(&pem.Block{Type:"CERTIFICATE",Bytes:target.Certificate().Raw})))
 	cred:=secretFile(t,dir,"outbound",token)
-	cfg:=config(t);cfg.HealthInterval=0;cfg.OutboundCAFile=ca;cfg.OutboundTokenFiles=map[string]string{base:cred}
+	cfg:=config(t);cfg.HealthInterval=0;cfg.OutboundCAFile=ca;if header=="Authorization" { cfg.OutboundTokenFiles=map[string]string{base:cred} } else { cfg.OutboundMCPKeyFiles=map[string]string{base:cred} }
 	b:=open(t,cfg)
 	ctx:=context.Background()
 	if _,err:=b.Register(ctx,"secure",base);err!=nil{t.Fatal(err)}
@@ -129,11 +138,12 @@ func TestOutboundA2AOriginScopedCredential(t *testing.T){
 	raw,_:=json.Marshal(done)
 	if strings.Contains(string(raw),token)||!strings.Contains(string(raw),"SIMULATED secure-target"){t.Fatalf("invalid result: %s",raw)}
 	other:=httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
-		if r.Header.Get("Authorization")!=""{t.Error("credential sent to another origin")}
+		if r.Header.Get("Authorization")!="" || r.Header.Get("X-MCP-Key")!="" {t.Error("credential sent to another origin")}
 		http.Error(w,"no card",404)
 	}));defer other.Close()
 	if _,err=b.Register(ctx,"other",other.URL);err==nil{t.Fatal("invalid card accepted")}
 	b.Close()
-	cfg.Storage=t.TempDir();cfg.OutboundTokenFiles=map[string]string{"http://127.0.0.1:1234":cred}
+	cfg.Storage=t.TempDir()
+	if header=="Authorization" { cfg.OutboundTokenFiles=map[string]string{"http://127.0.0.1:1234":cred} } else { cfg.OutboundMCPKeyFiles=map[string]string{"http://127.0.0.1:1234":cred} }
 	if invalid,err:=core.Open(ctx,cfg);err==nil{invalid.Close();t.Fatal("plaintext outbound credential accepted")}
 }

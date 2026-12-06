@@ -179,7 +179,18 @@ delivery:
 
 Credential origin keys in `delivery.token_files` must be HTTPS origins (no endpoint path, credentials, query or fragment; an optional `/` is allowed). Host case, equivalent numeric ports (including the implicit HTTPS port 443), and IPv6 literal spellings are normalized; distinct hosts and ports remain distinct. All aliases for one origin, including `registry.agents.<id>.outbound_token_file`, must resolve to the same readable token. Conflicting secrets, invalid origins or unreadable token files fail startup before any recipient request. The optional `AGENTIPLEX_DELIVERY_TOKEN_FILES` JSON object replaces the file's map; duplicate keys or ambiguous configuration fields are rejected, and origin key spelling is preserved until validation. Use explicit string-to-string entries under `delivery.token_files`; YAML merge keys, aliases within that map, and non-string values are rejected. Scoped IPv6 addresses and malformed ports are rejected. DNS aliases are not merged. Rotate tokens while the daemon is stopped and restart after editing the files.
 
-Tokens are attached only to the approved HTTPS origin (card resolution, send and task polling); redirects are not followed, and the interface must match the card's origin. URLs containing credentials are rejected. The public Agentiplex card advertises bearer auth when secured. MCP hosts may supply a static bearer header if supported; OAuth discovery, cross-tenant boundaries, mTLS client authentication and enterprise SSO are not implemented.
+For recipients that use the A2A header API-key scheme `X-MCP-Key` (for example [Heym](https://heym.run/docs/reference/a2a)), use a separate credential file instead of a bearer token:
+
+```yaml
+delivery:
+  allowed_origins: ["https://heym.example.com"]
+  x_mcp_key_files:
+    "https://heym.example.com": /run/secrets/heym-key
+```
+
+The same HTTPS origin validation, alias conflict checks, bounded credential-file format (32–512 URL-safe characters) and restart-to-rotate rules apply. The optional JSON environment override is `AGENTIPLEX_DELIVERY_X_MCP_KEY_FILES`. Bearer and API-key recipients can coexist on different origins; configuring both schemes for one normalized origin fails startup. Registry `outbound_token_file` remains bearer-only. This is outbound A2A authentication, not an inbound Agentiplex authentication scheme or automatic credential discovery.
+
+Tokens and API keys are attached only to the approved HTTPS origin (card resolution, send and task polling); redirects are not followed, and the interface must match the card's origin. URLs containing credentials are rejected. The public Agentiplex card advertises bearer auth when secured. MCP hosts may supply a static bearer header if supported; OAuth discovery, cross-tenant boundaries, mTLS client authentication and enterprise SSO are not implemented.
 
 Embedded broker durability: `broker.sync` (default `always`) fsyncs every acknowledged JetStream write, so a host crash or power loss does not roll back accepted work; `kill -9` of the daemon is covered by `tests/integration/kill_restart_test.go`. A duration such as `2m` selects the nats-server background fsync interval instead: faster, but a host crash may lose up to that window of acknowledged writes (a process kill still loses nothing). Valid values are `always` or 1s–1h. Indicative cost on a low-end 2-core Celeron under concurrent load (`go test ./tests/integration -run xxx -bench BrokerSync -benchtime 30x`, local simulated agent): Send latency 16.8 ms with `always` vs 4.5 ms with `2m`; end-to-end delivery throughput 21 vs 68 deliveries/s. Agent traffic is low, so this is accepted; re-measure on your storage. For external or replicated NATS, `broker.sync` is ignored and durability follows the cluster configuration (server `sync_interval`, JetStream replication and storage).
 
