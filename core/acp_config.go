@@ -16,6 +16,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/nats-io/nats.go"
 	"github.com/tbrandenburg/agentiplex/internal/adapters/acp"
 	"github.com/tbrandenburg/agentiplex/internal/adapters/execution"
 )
@@ -73,6 +74,19 @@ func (b *Bus) configureACP(ctx context.Context,reg Registry)error{
 	// starting any child or creating an intent.
 	root,err:=filepath.Abs(filepath.Join(b.cfg.Storage,"acp",b.cfg.Namespace))
 	if err!=nil{return err}
+	// Persisted dynamic ACP bindings are revalidated like declared ones, from
+	// their stored runtime and cwd; a missing runtime declaration is fatal.
+	specs:=map[string]AgentSpec{}
+	for id,spec:=range reg.Agents{if spec.Runtime!=""{specs[id]=spec}}
+	for _,a:=range agents{
+		if _,ok:=reg.Agents[a.ID];!ok&&a.ACP!=nil{
+			if _,ok:=reg.Runtimes[a.ACP.Runtime];!ok{return fmt.Errorf("persisted ACP agent %s requires runtime %s; refusing to discard binding",a.ID,a.ACP.Runtime)}
+			specs[a.ID]=AgentSpec{Runtime:a.ACP.Runtime,Cwd:a.ACP.Cwd}
+		}
+	}
+	sids:=make([]string,0,len(specs))
+	for id:=range specs{sids=append(sids,id)}
+	sort.Strings(sids)
 	cwds:=map[string]string{}
 	hashes:=map[string]string{}
 	commands:=map[string]*exec.Cmd{}
@@ -88,13 +102,9 @@ func (b *Bus) configureACP(ctx context.Context,reg Registry)error{
 		commands[id]=cmd
 	}
 	sort.Strings(ids)
-	for _,id:=range reg.ids(){
-		spec:=reg.Agents[id]
-		if spec.Runtime==""{continue}
-		cwd,err:=filepath.EvalSymlinks(spec.Cwd)
-		if err!=nil{return fmt.Errorf("agent %s cwd: %w",id,err)}
-		info,err:=os.Stat(cwd)
-		if err!=nil||!info.IsDir(){return fmt.Errorf("agent %s cwd must be an existing directory",id)}
+	for _,id:=range sids{
+		spec:=specs[id]
+		cwd,err:=canonicalCwd(spec.Cwd);if err!=nil{return fmt.Errorf("agent %s cwd: %w",id,err)}
 		cwds[id]=cwd
 		hashes[id]=configHash(reg.Runtimes[spec.Runtime],cwd)
 	}
@@ -106,7 +116,7 @@ func (b *Bus) configureACP(ctx context.Context,reg Registry)error{
 			if spec,ok:=reg.Agents[a.ID];ok&&(spec.Runtime!=""||spec.AHPHost!=""||protocolOf(a.Protocol)!="a2a"||!sameCard(spec.URL,a.CardURL)){return fmt.Errorf("agent %s: refusing to retarget persisted A2A registration",a.ID)}
 			continue
 		}
-		spec,ok:=reg.Agents[a.ID]
+		spec,ok:=specs[a.ID]
 		if !ok||spec.Runtime!=a.ACP.Runtime||cwds[a.ID]!=a.ACP.Cwd||hashes[a.ID]!=a.ACP.ConfigHash{return fmt.Errorf("agent %s: refusing to retarget persisted ACP binding",a.ID)}
 	}
 	// Accepted/attempting ACP v1 turns cannot be recovered from session/load.
@@ -135,42 +145,84 @@ func (b *Bus) configureACP(ctx context.Context,reg Registry)error{
 		if err!=nil{return fmt.Errorf("runtime %s: %w",id,err)}
 		b.localRuntimes[id]=rt
 	}
-	for _,id:=range reg.ids(){
-		spec:=reg.Agents[id]
-		if spec.Runtime==""{continue}
+	b.acpSpecs=reg.Runtimes
+	for _,id:=range sids{
 		a,found:=existing[id]
 		if found&&a.ACP.Blocked!=""{continue}
-		rt:=b.localRuntimes[spec.Runtime]
-		meta:=execution.Metadata{Name:id}
-		setup,cancel:=context.WithTimeout(ctx,b.cfg.Timeout)
-		if found{
-			_,sessionID,ok:=strings.Cut(a.Endpoint,"/")
-			if !ok||sessionID==""{cancel();return fmt.Errorf("agent %s: invalid persisted ACP session",id)}
-			target,err:=rt.LoadSession(setup,cwds[id],sessionID,meta)
-			cancel()
-			if err!=nil||target!=a.Endpoint{
-				a.Reachability="unreachable"
-				if err=b.writeACPAgent(a,false);err!=nil{return err}
-				continue // never replace an unavailable native session
-			}
-			a.Reachability="reachable"
-			if err=b.writeACPAgent(a,false);err!=nil{return err}
-			continue
-		}
-		// Record intent before session/new. A crash or error between the RPC
-		// and committing its ID leaves a blocked registry entry, not a retry.
-		a=Agent{ID:id,Protocol:"acp",Metadata:&meta,Reachability:"unreachable",ACP:&ACPBinding{Runtime:spec.Runtime,Cwd:cwds[id],ConfigHash:hashes[id],Blocked:"session creation outcome unknown; operator reconciliation required"}}
-		if err=b.writeACPAgent(a,true);err!=nil{cancel();return err}
-		target,err:=rt.NewSession(setup,cwds[id],meta)
-		cancel()
-		if err!=nil{return fmt.Errorf("agent %s provisioning: %w; intent retained",id,err)}
-		a.Endpoint,a.CardURL,a.Capacity=target,target,target
-		a.ACP.Blocked=""
-		a.Reachability="reachable"
-		if err=b.writeACPAgent(a,false);err!=nil{return err}
-		b.emit("agent.registered",id,"","")
+		if _,err=b.provisionACP(ctx,id,specs[id].Runtime,cwds[id],hashes[id],a,found);err!=nil{return err}
 	}
 	return nil
+}
+
+func canonicalCwd(cwd string)(string,error){
+	if !filepath.IsAbs(cwd){return "",errors.New("must be absolute")}
+	cwd,err:=filepath.EvalSymlinks(cwd);if err!=nil{return "",err}
+	info,err:=os.Stat(cwd)
+	if err!=nil||!info.IsDir(){return "",errors.New("must be an existing directory")}
+	return cwd,nil
+}
+
+// provisionACP is the single provisioning step for startup and dynamic
+// registration: it loads the exact persisted session, or records intent before
+// session/new and commits the native ID. A found session that cannot be loaded
+// is marked unreachable and never replaced.
+func (b *Bus) provisionACP(ctx context.Context,id,runtime,cwd,hash string,a Agent,found bool)(Agent,error){
+	rt:=b.localRuntimes[runtime]
+	meta:=execution.Metadata{Name:id}
+	setup,cancel:=context.WithTimeout(ctx,b.cfg.Timeout)
+	defer cancel()
+	if found{
+		_,sessionID,ok:=strings.Cut(a.Endpoint,"/")
+		if !ok||sessionID==""{return a,fmt.Errorf("agent %s: invalid persisted ACP session",id)}
+		target,err:=rt.LoadSession(setup,cwd,sessionID,meta)
+		a.Reachability="reachable"
+		if err!=nil||target!=a.Endpoint{a.Reachability="unreachable"} // never replace an unavailable native session
+		return a,b.writeACPAgent(a,false)
+	}
+	// Record intent before session/new. A crash or error between the RPC
+	// and committing its ID leaves a blocked registry entry, not a retry.
+	a=Agent{ID:id,Protocol:"acp",Metadata:&meta,Reachability:"unreachable",ACP:&ACPBinding{Runtime:runtime,Cwd:cwd,ConfigHash:hash,Blocked:"session creation outcome unknown; operator reconciliation required"}}
+	if err:=b.writeACPAgent(a,true);err!=nil{return a,err}
+	return b.commitACP(setup,rt,a,cwd,meta)
+}
+
+func (b *Bus) commitACP(ctx context.Context,rt *acp.Runtime,a Agent,cwd string,meta execution.Metadata)(Agent,error){
+	target,err:=rt.NewSession(ctx,cwd,meta)
+	if err!=nil{return a,fmt.Errorf("agent %s provisioning: %w; intent retained",a.ID,err)}
+	a.Endpoint,a.CardURL,a.Capacity=target,target,target
+	a.ACP.Blocked=""
+	a.Reachability="reachable"
+	if err=b.writeACPAgent(a,false);err!=nil{return a,err}
+	b.emit("agent.registered",a.ID,"","")
+	return a,nil
+}
+
+// registerACP adds a session to an already-running approved runtime. Intent is
+// created atomically under b.mu (duplicates conflict there; removal of the ID
+// is refused while provisioning); the RPC runs outside the lock.
+func (b *Bus) registerACP(ctx context.Context,id,runtime,cwd string)(Agent,error){
+	if !validID.MatchString(id){return Agent{},fmt.Errorf("%w: invalid agent ID",ErrInvalid)}
+	spec,ok:=b.acpSpecs[runtime]
+	if !ok||b.localRuntimes[runtime]==nil{return Agent{},fmt.Errorf("%w: unknown runtime %q",ErrInvalid,runtime)}
+	cwd,err:=canonicalCwd(cwd);if err!=nil{return Agent{},fmt.Errorf("%w: cwd: %v",ErrInvalid,err)}
+	rt:=b.localRuntimes[runtime]
+	meta:=execution.Metadata{Name:id}
+	a:=Agent{ID:id,Protocol:"acp",Metadata:&meta,Reachability:"unreachable",ACP:&ACPBinding{Runtime:runtime,Cwd:cwd,ConfigHash:configHash(spec,cwd),Blocked:"session creation outcome unknown; operator reconciliation required"}}
+	b.mu.Lock()
+	if b.provisioning==nil{b.provisioning=map[string]bool{}}
+	if _,declared:=b.registrationLimits[id];declared{b.mu.Unlock();return Agent{},ErrConflict}
+	if err=b.writeACPAgent(a,true);err!=nil{
+		b.mu.Unlock()
+		if errors.Is(err,nats.ErrKeyExists){return Agent{},ErrConflict}
+		return Agent{},err
+	}
+	b.provisioning[id]=true
+	b.mu.Unlock()
+	setup,cancel:=context.WithTimeout(b.ctx,b.cfg.Timeout)
+	defer cancel()
+	a,err=b.commitACP(setup,rt,a,cwd,meta)
+	b.mu.Lock();delete(b.provisioning,id);b.mu.Unlock()
+	return a,err
 }
 
 func (b *Bus) writeACPAgent(a Agent,create bool)error{

@@ -190,3 +190,76 @@ func TestDaemonACPConfiguredRestart(t *testing.T){
 	if err==nil||!strings.Contains(string(out),"refusing to retarget"){t.Fatalf("retarget accepted: %v\n%s",err,out)}
 	if acpTranscript(t,transcript)!=raw{t.Fatal("retarget validation started a runtime")}
 }
+
+func TestDaemonACPDynamicRegistration(t *testing.T){
+	dir:=t.TempDir()
+	bin,cli:=filepath.Join(dir,"agentiplexd"),filepath.Join(dir,"agentiplex")
+	for _,build:=range []struct{path,pkg string}{{bin,"agentiplexd"},{cli,"agentiplex"}}{
+		if out,err:=exec.Command("go","build","-o",build.path,"github.com/tbrandenburg/agentiplex/cmd/"+build.pkg).CombinedOutput();err!=nil{t.Fatalf("build %s: %v\n%s",build.pkg,err,out)}
+	}
+	fixture,err:=filepath.Abs(os.Args[0]);if err!=nil{t.Fatal(err)}
+	transcript:=filepath.Join(dir,"transcript")
+	t.Setenv("ACP_TEST_TRANSCRIPT",transcript)
+	for _,id:=range []string{"lead","writer","gone","held","interrupted"}{
+		if err:=os.Mkdir(filepath.Join(dir,id),0700);err!=nil{t.Fatal(err)}
+	}
+	configPath:=filepath.Join(dir,"config.yaml")
+	raw:=fmt.Sprintf("server:\n  listen: '127.0.0.1:0'\nbroker:\n  storage: %q\nobservability:\n  dashboard: false\nruntimes:\n  local:\n    protocol: acp\n    command: [%q, '-test.run=^TestDaemonACPFixture$', '--', 'agentiplex-daemon-acp-fixture']\n    pass_env: [ACP_TEST_TRANSCRIPT]\nregistry:\n  health_interval: 0s\n  agents:\n    lead: {runtime: local, cwd: %q}\ndelivery:\n  timeout: 4s\n  retry_delay: 1s\n  task_poll_interval: 1s\n  max_attempts: 3\n",filepath.Join(dir,"data"),fixture,filepath.Join(dir,"lead"))
+	if err=os.WriteFile(configPath,[]byte(raw),0600);err!=nil{t.Fatal(err)}
+	api,cmd:=startDaemon(t,bin,configPath)
+	t.Cleanup(func(){_ = cmd.Process.Kill();_ = cmd.Wait()})
+	run:=func(args ...string)(string,error){
+		ctx,cancel:=context.WithTimeout(context.Background(),25*time.Second)
+		defer cancel()
+		out,err:=exec.CommandContext(ctx,cli,append([]string{"--server",api},args...)...).CombinedOutput()
+		return string(out),err
+	}
+	sessions:=func()int{return strings.Count(acpTranscript(t,transcript),"new ")}
+	if sessions()!=1{t.Fatalf("expected the static session only: %s",acpTranscript(t,transcript))}
+	// Rejections create no native session.
+	for name,args:=range map[string][]string{
+		"duplicate":{"register","lead","acp","local","--cwd",filepath.Join(dir,"writer")},
+		"unknown runtime":{"register","x","acp","nope","--cwd",filepath.Join(dir,"writer")},
+		"bad cwd":{"register","x","acp","local","--cwd",filepath.Join(dir,"missing")},
+		"relative cwd":{"register","x","acp","local","--cwd","writer"},
+		"mixed":{"register","x","acp","local","--cwd",filepath.Join(dir,"writer"),"--chat","ahp-chat:/c"},
+	}{
+		if out,err:=run(args...);err==nil{t.Fatalf("%s accepted: %s",name,out)}
+	}
+	if sessions()!=1{t.Fatalf("rejected registration created a session: %s",acpTranscript(t,transcript))}
+	if out,err:=run("register","writer","acp","local","--cwd",filepath.Join(dir,"writer"));err!=nil{t.Fatalf("register: %v\n%s",err,out)}
+	if out,err:=run("register","gone","acp","local","--cwd",filepath.Join(dir,"gone"));err!=nil{t.Fatalf("register: %v\n%s",err,out)}
+	if out,err:=run("send","writer","hello","--wait");err!=nil||!strings.Contains(out,"fixture hello"){t.Fatalf("send: %v\n%s",err,out)}
+	if out,err:=run("send","lead","still-here","--wait");err!=nil||!strings.Contains(out,"fixture still-here"){t.Fatalf("static agent: %v\n%s",err,out)}
+	if out,err:=run("agents","remove","gone");err!=nil{t.Fatalf("idle removal: %v\n%s",err,out)}
+	if out,err:=run("register","held","acp","local","--cwd",filepath.Join(dir,"held"));err!=nil{t.Fatalf("register: %v\n%s",err,out)}
+	var held core.Delivery
+	if code:=call(t,"POST",api+"/api/v1/messages",map[string]string{"target":"held","text":"hold","idempotencyKey":"held"},&held);code!=202{t.Fatalf("admission: %d",code)}
+	acpEventually(t,"accepted prompt",func()bool{
+		var d core.Delivery
+		call(t,"GET",api+"/api/v1/deliveries/"+held.ID,nil,&d)
+		return d.State=="accepted"&&strings.Contains(acpTranscript(t,transcript)," hold\n")
+	})
+	if out,err:=run("agents","remove","held");err==nil{t.Fatalf("pending removal accepted: %s",out)}
+	// An ambiguous session/new leaves a durable blocked intent.
+	if out,err:=run("register","interrupted","acp","local","--cwd",filepath.Join(dir,"interrupted"));err==nil{t.Fatalf("ambiguous create: %v\n%s",err,out)}
+	before:=sessions()
+	_ = cmd.Process.Kill();_ = cmd.Wait()
+
+	api,cmd=startDaemon(t,bin,configPath)
+	var roster []core.Agent
+	call(t,"GET",api+"/api/v1/agents",nil,&roster)
+	state:=map[string]core.Agent{}
+	for _,a:=range roster{state[a.ID]=a}
+	if _,ok:=state["gone"];ok||len(roster)!=4{t.Fatalf("removed binding returned or roster wrong: %+v",roster)}
+	if a:=state["writer"];a.ACP==nil||a.ACP.Blocked!=""||a.Reachability!="reachable"{t.Fatalf("writer not restored: %+v",a)}
+	if a:=state["interrupted"];a.ACP==nil||a.ACP.Blocked==""||a.Endpoint!=""{t.Fatalf("intent lost: %+v",a)}
+	acpEventually(t,"quarantined held session",func()bool{
+		var a core.Agent
+		call(t,"GET",api+"/api/v1/agents/held",nil,&a)
+		return a.ACP!=nil&&a.ACP.Blocked!=""
+	})
+	log:=acpTranscript(t,transcript)
+	if sessions()!=before||strings.Count(log," hold\n")!=1||strings.Count(log,"load ")!=2{t.Fatalf("recreated or replayed: %s",log)}
+	if out,err:=run("send","writer","after-restart","--wait");err!=nil||!strings.Contains(out,"fixture after-restart"){t.Fatalf("restored send: %v\n%s",err,out)}
+}

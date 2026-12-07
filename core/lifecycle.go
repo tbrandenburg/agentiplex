@@ -100,6 +100,7 @@ func (b *Bus) RemoveAgent(ctx context.Context,id string)error{
 func (b *Bus) removeAgent(ctx context.Context,id,owner string)error{
 	if !validID.MatchString(id){return ErrInvalid}
 	b.mu.Lock();defer b.mu.Unlock()
+	if b.provisioning[id]{return fmt.Errorf("%w: ACP session provisioning in progress",ErrConflict)}
 	a,rev,err:=read[Agent](b.store.Registry,id);if err!=nil{return err}
 	if owner!=""{
 		if _,declared:=b.registrationLimits[id];declared||a.RegisteredBy!=owner{return ErrRegistrationDenied}

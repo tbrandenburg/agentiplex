@@ -50,7 +50,7 @@ func TestRegisterBindingRejectsBeforeMutation(t *testing.T) {
 		"bad id":           {"../x", "ahp", "", "ws://127.0.0.1:1/ahp", "ahp-chat:/c"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			if _, err := b.RegisterBinding(context.Background(), in[0], in[1], in[2], in[3], in[4]); !errors.Is(err, ErrInvalid) {
+			if _, err := b.RegisterBinding(context.Background(), in[0], in[1], in[2], in[3], in[4], "", ""); !errors.Is(err, ErrInvalid) {
 				t.Fatalf("want ErrInvalid, got %v", err)
 			}
 			if agents, _ := b.Agents("", ""); len(agents) != 0 {
