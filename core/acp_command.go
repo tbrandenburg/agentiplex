@@ -27,6 +27,7 @@ func (b *Bus) registerCommandACP(ctx context.Context,id,cwd string,argv []string
 	if !validID.MatchString(id){return Agent{},fmt.Errorf("%w: invalid agent ID",ErrInvalid)}
 	if len(argv)==0||len(argv)>maxCommandArgs||strings.TrimSpace(argv[0])==""{return Agent{},fmt.Errorf("%w: invalid command",ErrInvalid)}
 	for _,arg:=range argv{if strings.ContainsRune(arg,0){return Agent{},fmt.Errorf("%w: invalid command argument",ErrInvalid)}}
+	if err:=b.ctx.Err();err!=nil{return Agent{},err}
 	cwd,err:=canonicalCwd(cwd);if err!=nil{return Agent{},fmt.Errorf("%w: cwd: %v",ErrInvalid,err)}
 	exe,err:=exec.LookPath(argv[0]);if err==nil{exe,err=filepath.Abs(exe)}
 	if err!=nil{return Agent{},fmt.Errorf("%w: command: %v",ErrInvalid,err)}
