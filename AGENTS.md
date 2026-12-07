@@ -65,6 +65,12 @@ Go or adding CI workflows.
   Small disposable Python standard-library A2A fixtures are sufficient for
   deterministic messaging, concurrency and failure-injection experiments.
   Use real inference separately when testing agent reasoning.
+- For provider-independent ACP validation, use the released OpenCode binary with
+  a local scripted OpenAI-compatible model endpoint (see
+  `tests/examples/acp_identity_model_linux_test.go`). Verify dynamic command
+  registration, completed delivery records, model invocation counts, session
+  restoration after SIGKILL, and process cleanup. This exercises the real native
+  runtime without external credentials; it does not validate autonomous reasoning.
 - Check actual delivery/state records and endpoint invocation counts; distinguish
   fixture behavior, source inspection, CI results and local execution. Report
   only observed results, test bounds, release version and blockers. Do not claim
