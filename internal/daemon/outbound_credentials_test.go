@@ -10,11 +10,11 @@ import (
 
 func TestOutboundTokenFilesPreservesAliases(t *testing.T) {
 	raw := []byte("delivery:\n  token_files:\n    'https://Agent.example': /a\n    'https://agent.example': /b\n")
-	files, err := outboundTokenFiles(raw, "")
+	files, err := outboundCredentialFiles(raw, "token_files", "")
 	if err != nil || len(files) != 2 || files["https://Agent.example"] != "/a" || files["https://agent.example"] != "/b" {
 		t.Fatalf("case-distinct origin keys lost: %v", err)
 	}
-	files, err = outboundTokenFiles(raw, `{"https://Agent.example":"/c","https://agent.example":"/d"}`)
+	files, err = outboundCredentialFiles(raw, "token_files", `{"https://Agent.example":"/c","https://agent.example":"/d"}`)
 	if err != nil || len(files) != 2 || files["https://Agent.example"] != "/c" || files["https://agent.example"] != "/d" {
 		t.Fatalf("environment map did not replace file map: %v", err)
 	}
@@ -31,7 +31,7 @@ func TestOutboundTokenFilesPreservesAliases(t *testing.T) {
 		{"", `{"https://agent.example":123}`},
 		{"delivery:\n  token_files:\n    <<: {\"https://agent.example\": /a}\n", ""},
 	} {
-		if _, err := outboundTokenFiles([]byte(tc.raw), tc.env); err == nil {
+		if _, err := outboundCredentialFiles([]byte(tc.raw), "token_files", tc.env); err == nil {
 			t.Error("ambiguous or invalid credential mapping accepted")
 		}
 	}
@@ -71,5 +71,25 @@ func TestDaemonRejectsConflictingCredentialOrigins(t *testing.T) {
 				t.Fatal("credential data disclosed in startup error")
 			}
 		})
+	}
+}
+
+// Both credential maps use the same strict parser, without normalizing origin spelling.
+func TestOutboundMCPKeyFiles(t *testing.T) {
+	raw := []byte("delivery:\n  token_files: {https://bearer.example: /token}\n  x_mcp_key_files: {https://Heym.example: /key}\n")
+	files, err := outboundCredentialFiles(raw, "x_mcp_key_files", "")
+	if err != nil || len(files) != 1 || files["https://Heym.example"] != "/key" {
+		t.Fatalf("key mapping lost: %v", err)
+	}
+	files, err = outboundCredentialFiles(raw, "x_mcp_key_files", `{"https://heym.example":"/new"}`)
+	if err != nil || len(files) != 1 || files["https://heym.example"] != "/new" {
+		t.Fatalf("key environment override failed: %v", err)
+	}
+	for _, invalid := range []string{
+		"delivery.x_mcp_key_files: {}",
+		"delivery: {x_mcp_key_files: {}, X_MCP_KEY_FILES: {}}",
+		"delivery: {x_mcp_key_files: {https://heym.example: 123}}",
+	} {
+		if _, err := outboundCredentialFiles([]byte(invalid), "x_mcp_key_files", ""); err == nil { t.Error("invalid key mapping accepted") }
 	}
 }

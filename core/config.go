@@ -14,6 +14,7 @@ type Config struct {
 	BrokerCAFile string
 	BrokerSync time.Duration // embedded fsync interval; zero fsyncs every write
 	OutboundTokenFiles map[string]string
+	OutboundMCPKeyFiles map[string]string
 	OutboundCAFile string
 	Storage string
 	Namespace string

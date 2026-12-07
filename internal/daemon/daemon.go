@@ -47,9 +47,11 @@ func Command() *cobra.Command {
 			var err error
 			raw,err=os.ReadFile(config);if err!=nil{return err}
 		}
-		files,err:=outboundTokenFiles(raw,os.Getenv("AGENTIPLEX_DELIVERY_TOKEN_FILES"));if err!=nil{return err}
+		files,err:=outboundCredentialFiles(raw,"token_files",os.Getenv("AGENTIPLEX_DELIVERY_TOKEN_FILES"));if err!=nil{return err}
+		mcpKeys,err:=outboundCredentialFiles(raw,"x_mcp_key_files",os.Getenv("AGENTIPLEX_DELIVERY_X_MCP_KEY_FILES"));if err!=nil{return err}
 		if config!=""{v.SetConfigFile(config);if err=v.ReadConfig(bytes.NewReader(raw));err!=nil{return err}}
 		cfg:=core.Config{BrokerMode:v.GetString("broker.mode"),BrokerURL:v.GetString("broker.url"),BrokerTokenFile:v.GetString("broker.token_file"),BrokerCredentialsFile:v.GetString("broker.credentials_file"),BrokerCAFile:v.GetString("broker.ca_file"),OutboundCAFile:v.GetString("delivery.ca_file"),Storage:v.GetString("broker.storage"),Replicas:v.GetInt("broker.replicas"),Namespace:v.GetString("registry.namespace"),AllowedOrigins:v.GetStringSlice("delivery.allowed_origins"),Timeout:v.GetDuration("delivery.timeout"),RetryDelay:v.GetDuration("delivery.retry_delay"),Workers:v.GetInt("delivery.workers"),MaxAttempts:v.GetInt("delivery.max_attempts"),TaskPollInterval:v.GetDuration("delivery.task_poll_interval"),HealthInterval:v.GetDuration("registry.health_interval"),Retention:v.GetDuration("delivery.retention")}
+		cfg.OutboundMCPKeyFiles=mcpKeys
 		var reg core.Registry
 		if config!=""{
 			if reg,err=core.ParseRegistry(raw);err!=nil{return err}

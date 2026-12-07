@@ -53,7 +53,7 @@ func openBus(ctx context.Context,cfg Config,adapters map[string]execution.Adapte
 	if cfg.Workers==0{cfg.Workers=DefaultConfig().Workers}
 	if cfg.Retention==0{cfg.Retention=defaultRetention}
 	if adapters==nil{
-		a,err:=adapter.NewWithCredentials(cfg.AllowedOrigins,cfg.Timeout,cfg.OutboundTokenFiles,cfg.OutboundCAFile)
+		a,err:=adapter.NewWithCredentials(cfg.AllowedOrigins,cfg.Timeout,cfg.OutboundTokenFiles,cfg.OutboundMCPKeyFiles,cfg.OutboundCAFile)
 		if err!=nil{return nil,err}
 		adapters=map[string]execution.Adapter{"a2a":a}
 	}
