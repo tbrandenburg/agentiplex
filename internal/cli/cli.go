@@ -58,8 +58,8 @@ func Command()*cobra.Command{
 		_,err=fmt.Fprintln(cmd.OutOrStdout(),strings.TrimSpace(string(data)));return err
 	}
 	var chat,cwd string
-	register:=&cobra.Command{Use:"register ID [PROTOCOL] BINDING",Short:"Register an agent",Long:"Register an agent:\n  register ID a2a URL\n  register ID ahp WSURL --chat ahp-chat:CHAT\n  register ID acp RUNTIME --cwd ABSOLUTE_DIR_ON_DAEMON_HOST\n  register ID URL            (shorthand for a2a)",Args:cobra.RangeArgs(2,3),RunE:func(c *cobra.Command,a []string)error{
-		in,err:=registration(a,chat,cwd);if err!=nil{return err}
+	register:=&cobra.Command{Use:"register ID [PROTOCOL] BINDING",Short:"Register an agent",Long:"Register an agent:\n  register ID a2a URL\n  register ID ahp WSURL --chat ahp-chat:CHAT\n  register ID acp RUNTIME --cwd ABSOLUTE_DIR_ON_DAEMON_HOST\n  register ID acp --cwd ABSOLUTE_DIR_ON_DAEMON_HOST -- COMMAND [ARGS...]\n  register ID URL            (shorthand for a2a)\n\nThe command form starts a dedicated ACP process on the daemon host (no shell; the\nexecutable and cwd are resolved there). It needs process-execution authority: the\ndaemon owner must enable registry.allow_command_registration. Remove the agent with\n\"agents remove ID\". The request carries no environment or secrets.",Args:cobra.MinimumNArgs(2),RunE:func(c *cobra.Command,a []string)error{
+		in,err:=registration(a,c.ArgsLenAtDash(),chat,cwd);if err!=nil{return err}
 		return print(c,"POST","/api/v1/agents",in)
 	}}
 	register.Flags().StringVar(&chat,"chat","","existing AHP chat URI (ahp only)")
@@ -223,18 +223,23 @@ func messageInput(c *cobra.Command,args []string,file string)(string,error){
 
 // registration builds the POST /api/v1/agents body; invalid or mixed arguments
 // fail locally before anything is sent.
-func registration(a []string,chat,cwd string)(map[string]string,error){
+func registration(a []string,dash int,chat,cwd string)(map[string]any,error){
+	if dash>=0{
+		if dash!=2||a[1]!="acp"||len(a)==dash||cwd==""||chat!=""{return nil,fmt.Errorf("usage: register ID acp --cwd ABSOLUTE_DIR -- COMMAND [ARGS...]")}
+		return map[string]any{"id":a[0],"protocol":"acp","cwd":cwd,"command":a[dash:]},nil
+	}
+	if len(a)>3{return nil,fmt.Errorf("too many arguments (a command needs -- before it)")}
 	if len(a)==2{a=[]string{a[0],"a2a",a[1]}}
 	switch a[1]{
 	case "a2a":
 		if chat!=""||cwd!=""{return nil,fmt.Errorf("--chat/--cwd do not apply to a2a")}
-		return map[string]string{"id":a[0],"protocol":"a2a","url":a[2]},nil
+		return map[string]any{"id":a[0],"protocol":"a2a","url":a[2]},nil
 	case "ahp":
 		if chat==""||cwd!=""{return nil,fmt.Errorf("ahp requires --chat and excludes --cwd")}
-		return map[string]string{"id":a[0],"protocol":"ahp","host":a[2],"chat":chat},nil
+		return map[string]any{"id":a[0],"protocol":"ahp","host":a[2],"chat":chat},nil
 	case "acp":
 		if cwd==""||chat!=""{return nil,fmt.Errorf("acp requires --cwd and excludes --chat")}
-		return map[string]string{"id":a[0],"protocol":"acp","runtime":a[2],"cwd":cwd},nil
+		return map[string]any{"id":a[0],"protocol":"acp","runtime":a[2],"cwd":cwd},nil
 	}
 	return nil,fmt.Errorf("unsupported protocol %q (use a2a, ahp or acp)",a[1])
 }

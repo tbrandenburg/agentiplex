@@ -25,6 +25,7 @@ func TestACPWireFixture(t *testing.T){
 		ID json.RawMessage `json:"id"`
 		Method string `json:"method"`
 		Params struct{
+			Cwd string `json:"cwd"`
 			SessionID string `json:"sessionId"`
 			Prompt []struct{Text string `json:"text"`} `json:"prompt"`
 		} `json:"params"`
@@ -45,6 +46,7 @@ func TestACPWireFixture(t *testing.T){
 		case "initialize":
 			reply(q.ID,map[string]any{"protocolVersion":1,"agentCapabilities":map[string]any{"loadSession":true},"authMethods":[]any{}})
 		case "session/new":
+			if strings.HasSuffix(q.Params.Cwd,"/ambiguous"){os.Exit(3)} // dies mid-RPC: outcome unknown
 			next++
 			reply(q.ID,map[string]any{"sessionId":fmt.Sprintf("s-%d",next)})
 		case "session/load":

@@ -19,7 +19,7 @@ type Bus struct {
 	registrationLimits map[string]int // immutable; also reserves operator-declared IDs
 	store *store.Store
 	adapters map[string]execution.Adapter // immutable after startup
-	localRuntimes acp.Runtimes
+	localRuntimes *acp.Runtimes // synchronized; command-backed registration adds and removes children
 	acpSpecs map[string]RuntimeSpec // approved runtimes; immutable after startup
 	provisioning map[string]bool // dynamic ACP IDs awaiting session/new; guarded by mu
 	mu sync.Mutex // Single-daemon admission and delivery state transitions.

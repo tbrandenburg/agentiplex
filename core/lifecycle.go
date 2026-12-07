@@ -97,32 +97,42 @@ func (b *Bus) RemoveAgent(ctx context.Context,id string)error{
 	return b.removeAgent(ctx,id,"")
 }
 
+// removeAgent durably removes the record first, then reaps only a dedicated child,
+// without holding b.mu. A crash in between leaves no record to restore.
 func (b *Bus) removeAgent(ctx context.Context,id,owner string)error{
-	if !validID.MatchString(id){return ErrInvalid}
+	runtime,err:=b.removeRecord(ctx,id,owner)
+	if err!=nil{return err}
+	if runtime!=""{if rt:=b.localRuntimes.Remove(runtime);rt!=nil{rt.Close()}}
+	return nil
+}
+
+func (b *Bus) removeRecord(ctx context.Context,id,owner string)(string,error){
+	if !validID.MatchString(id){return "",ErrInvalid}
 	b.mu.Lock();defer b.mu.Unlock()
-	if b.provisioning[id]{return fmt.Errorf("%w: ACP session provisioning in progress",ErrConflict)}
-	a,rev,err:=read[Agent](b.store.Registry,id);if err!=nil{return err}
+	if b.provisioning[id]{return "",fmt.Errorf("%w: ACP session provisioning in progress",ErrConflict)}
+	a,rev,err:=read[Agent](b.store.Registry,id);if err!=nil{return "",err}
 	if owner!=""{
-		if _,declared:=b.registrationLimits[id];declared||a.RegisteredBy!=owner{return ErrRegistrationDenied}
+		if _,declared:=b.registrationLimits[id];declared||a.RegisteredBy!=owner{return "",ErrRegistrationDenied}
 	}
 	for _,kind:=range []string{"group","pool"}{
-		cs,err:=b.Collections(kind);if err!=nil{return err}
-		for _,c:=range cs{for _,member:=range c.Members{if member==id{return fmt.Errorf("%w: agent belongs to %s %s",ErrConflict,kind,c.ID)}}}
+		cs,err:=b.Collections(kind);if err!=nil{return "",err}
+		for _,c:=range cs{for _,member:=range c.Members{if member==id{return "",fmt.Errorf("%w: agent belongs to %s %s",ErrConflict,kind,c.ID)}}}
 	}
-	ks,err:=keys(b.store.Deliveries);if err!=nil{return err}
+	ks,err:=keys(b.store.Deliveries);if err!=nil{return "",err}
 	for _,key:=range ks{
-		if ctx.Err()!=nil{return ctx.Err()}
-		d,err:=b.rawDelivery(key);if err!=nil{return err}
-		if d.Kind=="broadcast"{d,err=b.broadcastView(d);if err!=nil{return err}}
+		if ctx.Err()!=nil{return "",ctx.Err()}
+		d,err:=b.rawDelivery(key);if err!=nil{return "",err}
+		if d.Kind=="broadcast"{d,err=b.broadcastView(d);if err!=nil{return "",err}}
 		if !pendingState(d.State)&&!d.CapacityHeld{continue}
-		if ((d.Kind==""||d.Kind=="until-done")&&d.Target==id)||d.AssignedAgent==id||(owner!=""&&d.Caller==id){return fmt.Errorf("%w: pending delivery %s",ErrConflict,d.ID)}
-		for _,member:=range d.Members{if member==id{return fmt.Errorf("%w: pending recipient snapshot %s",ErrConflict,d.ID)}}
+		if ((d.Kind==""||d.Kind=="until-done")&&d.Target==id)||d.AssignedAgent==id||(owner!=""&&d.Caller==id){return "",fmt.Errorf("%w: pending delivery %s",ErrConflict,d.ID)}
+		for _,member:=range d.Members{if member==id{return "",fmt.Errorf("%w: pending recipient snapshot %s",ErrConflict,d.ID)}}
 	}
-	if err=ctx.Err();err!=nil{return err}
+	if err=ctx.Err();err!=nil{return "",err}
 	if err=b.store.Registry.Delete(id,nats.LastRevision(rev));err!=nil{
-		if errors.Is(err,nats.ErrKeyRevisionMismatch){return ErrConflict}
-		return err
+		if errors.Is(err,nats.ErrKeyRevisionMismatch){return "",ErrConflict}
+		return "",err
 	}
 	b.emit("agent.removed",id,"",owner)
-	return nil
+	if a.dedicated(){return a.ACP.Runtime,nil}
+	return "",nil
 }

@@ -86,7 +86,7 @@ func TestOpenCodeACPLive(t *testing.T) {
 		targets[registered.Endpoint]=true
 		a.target=registered.Endpoint
 	}
-	if len(b.localRuntimes)!=1{t.Fatal("expected exactly one configured runtime")}
+	if b.localRuntimes.Get("local")==nil{t.Fatal("expected the configured runtime")}
 	if found,err:=b.Agents("","");err!=nil||len(found)!=3{t.Fatalf("registry: %+v %v",found,err)}
 	// Submit all three before waiting. The second round never repeats the
 	// marker: recovering it requires the correct session's conversation.

@@ -59,9 +59,9 @@ func handlerMode(b *core.Bus,u *dashboard.UI,secured bool,publicURL ...string)ht
 		u,err:=b.Usage();respond(w,200,map[string]any{"deliveries":u},err)
 	})
 	mux.HandleFunc("POST /api/v1/agents",func(w http.ResponseWriter,r *http.Request){
-		var in struct{ID string `json:"id"`;Protocol string `json:"protocol"`;URL string `json:"url"`;Host string `json:"host"`;Chat string `json:"chat"`;Runtime string `json:"runtime"`;Cwd string `json:"cwd"`}
+		var in struct{ID string `json:"id"`;Protocol string `json:"protocol"`;URL string `json:"url"`;Host string `json:"host"`;Chat string `json:"chat"`;Runtime string `json:"runtime"`;Cwd string `json:"cwd"`;Command []string `json:"command"`}
 		if !decode(w,r,&in){return}
-		a,err:=b.RegisterBinding(r.Context(),in.ID,in.Protocol,in.URL,in.Host,in.Chat,in.Runtime,in.Cwd);respond(w,201,a,err)
+		a,err:=b.RegisterBinding(r.Context(),in.ID,in.Protocol,in.URL,in.Host,in.Chat,in.Runtime,in.Cwd,in.Command);respond(w,201,a,err)
 	})
 	mux.HandleFunc("GET /api/v1/agents",func(w http.ResponseWriter,r *http.Request){
 		a,err:=b.Discover(r.URL.Query().Get("skill"),r.URL.Query().Get("tag"),r.URL.Query().Get("group"));respond(w,200,a,err)
@@ -196,6 +196,7 @@ func respond(w http.ResponseWriter,code int,v any,err error){
 	if err==nil{write(w,code,v);return}
 	switch{
 	case errors.Is(err,core.ErrInvalid):code=400
+	case errors.Is(err,core.ErrDisabled):code=403
 	case errors.Is(err,core.ErrNotFound):code=404
 	case errors.Is(err,core.ErrConflict):code=409
 	default:code=503

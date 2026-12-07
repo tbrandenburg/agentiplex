@@ -21,7 +21,9 @@ import (
 // prompt or session/new on demand so the test can kill the actual daemon.
 func TestDaemonACPFixture(t *testing.T){
 	if len(os.Args)==0||os.Args[len(os.Args)-1]!="agentiplex-daemon-acp-fixture"{return}
-	f,err:=os.OpenFile(os.Getenv("ACP_TEST_TRANSCRIPT"),os.O_CREATE|os.O_APPEND|os.O_WRONLY,0600)
+	path:=os.Getenv("ACP_TEST_TRANSCRIPT")
+	for _,arg:=range os.Args{if v,ok:=strings.CutPrefix(arg,"transcript=");ok{path=v}} // command-backed agents receive no environment
+	f,err:=os.OpenFile(path,os.O_CREATE|os.O_APPEND|os.O_WRONLY,0600)
 	if err!=nil{os.Exit(2)}
 	record:=func(s string){if _,err:=fmt.Fprintln(f,s);err!=nil{os.Exit(2)};if err:=f.Sync();err!=nil{os.Exit(2)}}
 	record(fmt.Sprintf("pid %d",os.Getpid()))

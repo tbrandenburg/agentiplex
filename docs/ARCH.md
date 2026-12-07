@@ -203,7 +203,7 @@ Illustrative versioned API (not an implemented contract yet):
 
 | Method/path | Purpose |
 |---|---|
-| POST /api/v1/agents | Register by URL and stable ID |
+| POST /api/v1/agents | Register by URL, AHP chat, ACP runtime session or (daemon-owner opt-in) ACP command array and stable ID |
 | GET /api/v1/agents | List/filter registrations |
 | GET, DELETE /api/v1/agents/{id} | Inspect/remove |
 | POST /api/v1/agents/{id}/refresh | Refresh card |

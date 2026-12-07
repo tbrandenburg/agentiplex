@@ -16,6 +16,7 @@ broker:
 registry:
   namespace: engineering
   health_interval: 30s # zero disables periodic observations
+  allow_command_registration: false # true lets the operator start dedicated ACP processes via "register ID acp --cwd DIR -- CMD" (process execution as the daemon user; needs operator auth or a loopback listener; see docs/ACP.md)
   # Optional static provisioning, applied additively at startup (see docs/DEPLOYMENT.md).
   # Agent descriptions and skills come from native A2A cards. Config file only (no env override).
   # agents:
