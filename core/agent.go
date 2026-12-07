@@ -11,6 +11,14 @@ import (
 type AgentMetadata = execution.Metadata
 type AgentSkill = execution.Skill
 
+// Declared is operator-declared ACP/AHP discovery metadata. It is stored apart
+// from the adapter-resolved Metadata and overlaid on read, so refresh and health
+// never overwrite it and removing it restores the adapter's values.
+type Declared struct {
+	Description string `json:"description,omitempty"`
+	Skills []AgentSkill `json:"skills,omitempty"`
+}
+
 type Agent struct {
 	Reachability string `json:"reachability,omitempty"`
 	ObservedAt *time.Time `json:"observedAt,omitempty"`
@@ -22,6 +30,7 @@ type Agent struct {
 	Endpoint string `json:"endpoint"` // opaque resolved activation target
 	Capacity string `json:"capacityKey,omitempty"`
 	Metadata *AgentMetadata `json:"metadata,omitempty"`
+	Declared *Declared `json:"declared,omitempty"`
 	Card json.RawMessage `json:"card,omitempty"` // native A2A card; absent for session agents
 	UpdatedAt time.Time `json:"updatedAt"`
 }
@@ -42,6 +51,18 @@ func (a *Agent) loadMetadata() error {
 		if len(a.Card) != 0 {
 			return json.Unmarshal(a.Card, a.Metadata)
 		}
+	}
+	if d := a.Declared; d != nil {
+		m := *a.Metadata
+		if d.Description != "" { m.Description = d.Description }
+		if len(d.Skills) != 0 {
+			m.Skills = nil
+			for _, k := range d.Skills {
+				if k.Name == "" { k.Name = k.ID }
+				m.Skills = append(m.Skills, k)
+			}
+		}
+		a.Metadata = &m
 	}
 	return nil
 }

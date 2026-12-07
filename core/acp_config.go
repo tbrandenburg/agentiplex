@@ -177,6 +177,7 @@ func (b *Bus) writeACPAgent(a Agent,create bool)error{
 	now:=time.Now().UTC()
 	a.ObservedAt=&now
 	a.UpdatedAt=now
+	a.Metadata=&execution.Metadata{Name:a.ID} // never persist the read-time declared overlay as the base
 	raw,err:=json.Marshal(a);if err!=nil{return err}
 	if create{_,err=b.store.Registry.Create(a.ID,raw)}else{_,err=b.store.Registry.Put(a.ID,raw)}
 	return err

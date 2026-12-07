@@ -70,3 +70,13 @@ an existing ahpd/Pi chat with its native MCP extension and one distinct
 reviewer credential, including real inference and restart recovery.
 This does not prove per-chat identity isolation inside a shared host.
 Treat CI evidence as authoritative.
+
+## Declared discovery metadata
+
+AHP agents have no native card. Declare an optional `description` and `skills` (`id`, optional `name` defaulting to `id`, optional `tags`) on the registry entry so `discover --skill/--tag`, `agents list/get`, REST and MCP find them:
+
+```yaml
+    reviewer: {ahp_host: ws://127.0.0.1:8787/ahp, ahp_chat: ahp-chat:/existing-reviewer-chat, description: "Reviews diffs", skills: [{id: review, name: Review, tags: [go, security]}]}
+```
+
+The declaration is stored beside, not over, the adapter-resolved metadata and overlaid on read: refresh, health probes, restart and session load never overwrite it. Editing or removing it and restarting only rewrites that stored declaration (removal restores the adapter's description/skills); the native session/chat, capacity key, fingerprint and queued or accepted work are untouched and nothing is replayed. Empty/padded/duplicate skill IDs or tags, unknown fields and any declaration on an A2A (`url`) agent are rejected at startup; A2A cards stay authoritative and the A2A AI Catalog is unchanged.

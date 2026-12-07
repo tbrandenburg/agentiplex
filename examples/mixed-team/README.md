@@ -66,11 +66,13 @@ runtimes:
 registry:
   agents:
     architect: {url: "http://127.0.0.1:8001", token_file: /secure/architect}
-    developer: {runtime: local, cwd: /workspace/developer, token_file: /secure/developer}
+    developer: {runtime: local, cwd: /workspace/developer, token_file: /secure/developer, description: Implements changes, skills: [{id: implement, tags: [go, review]}]}
     reviewer:
       ahp_host: ws://127.0.0.1:8787/ahp
       ahp_chat: ahp-chat:/existing-reviewer-chat
       token_file: /secure/reviewer
+      description: Reviews changes
+      skills: [{id: review, tags: [security, review]}]
 ```
 
 Add the [secure server and operator configuration](../../docs/DEPLOYMENT.md#static-credentials-and-tls),
@@ -85,6 +87,7 @@ then use the existing CLI with your configured server, operator token and CA
 ```sh
 ap() { agentiplex --server https://127.0.0.1:8080 --token-file /secure/operator --ca-file /secure/ca.crt "$@"; }
 ap agents list
+ap discover --tag review   # ACP and AHP declared skills; A2A from its card
 ap send architect "Review requirement 42" --wait
 ap messages list
 ap state get mixed verdict

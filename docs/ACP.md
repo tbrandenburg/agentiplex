@@ -32,3 +32,13 @@ The [mixed-team acceptance](../examples/mixed-team/README.md) also verifies a
 native ACP developer exchanging authenticated handovers with independent A2A
 and AHP actors. Provider selection in the optional live test occurs before
 activation only; it is not a production fallback feature.
+
+## Declared discovery metadata
+
+Managed ACP agents have no native card. Declare an optional `description` and `skills` (`id`, optional `name` defaulting to `id`, optional `tags`) on the registry entry so `discover --skill/--tag`, `agents list/get`, REST and MCP find them:
+
+```yaml
+    lead: {runtime: local, cwd: /workspace/lead, description: "Reviews diffs", skills: [{id: review, name: Review, tags: [go, security]}]}
+```
+
+The declaration is stored beside, not over, the adapter-resolved metadata and overlaid on read: refresh, health probes, restart and session load never overwrite it. Editing or removing it and restarting only rewrites that stored declaration (removal restores the adapter's description/skills); the native session/chat, capacity key, fingerprint and queued or accepted work are untouched and nothing is replayed. Empty/padded/duplicate skill IDs or tags, unknown fields and any declaration on an A2A (`url`) agent are rejected at startup; A2A cards stay authoritative and the A2A AI Catalog is unchanged.
