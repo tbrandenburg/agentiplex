@@ -12,12 +12,12 @@ func TestDeclaredMetadataValidation(t *testing.T) {
 	const head = "registry:\n  runtimes: {}\n  agents:\n"
 	for name, raw := range map[string]string{
 		"a2a override description": "registry:\n  agents:\n    pm: {url: 'https://a.example', description: x}\n",
-		"a2a override skills": "registry:\n  agents:\n    pm: {url: 'https://a.example', skills: [{id: s}]}\n",
-		"empty skill id": head + "    r: {ahp_host: 'ws://127.0.0.1:1/ahp', ahp_chat: 'ahp-chat:/c', skills: [{id: ''}]}\n",
-		"duplicate skill": head + "    r: {ahp_host: 'ws://127.0.0.1:1/ahp', ahp_chat: 'ahp-chat:/c', skills: [{id: a}, {id: A}]}\n",
-		"empty tag": head + "    r: {ahp_host: 'ws://127.0.0.1:1/ahp', ahp_chat: 'ahp-chat:/c', skills: [{id: a, tags: [' ']}]}\n",
-		"duplicate tag": head + "    r: {ahp_host: 'ws://127.0.0.1:1/ahp', ahp_chat: 'ahp-chat:/c', skills: [{id: a, tags: [x, X]}]}\n",
-		"unknown skill field": head + "    r: {ahp_host: 'ws://127.0.0.1:1/ahp', ahp_chat: 'ahp-chat:/c', skills: [{id: a, role: x}]}\n",
+		"a2a override skills":      "registry:\n  agents:\n    pm: {url: 'https://a.example', skills: [{id: s}]}\n",
+		"empty skill id":           head + "    r: {ahp_host: 'ws://127.0.0.1:1/ahp', ahp_chat: 'ahp-chat:/c', skills: [{id: ''}]}\n",
+		"duplicate skill":          head + "    r: {ahp_host: 'ws://127.0.0.1:1/ahp', ahp_chat: 'ahp-chat:/c', skills: [{id: a}, {id: A}]}\n",
+		"empty tag":                head + "    r: {ahp_host: 'ws://127.0.0.1:1/ahp', ahp_chat: 'ahp-chat:/c', skills: [{id: a, tags: [' ']}]}\n",
+		"duplicate tag":            head + "    r: {ahp_host: 'ws://127.0.0.1:1/ahp', ahp_chat: 'ahp-chat:/c', skills: [{id: a, tags: [x, X]}]}\n",
+		"unknown skill field":      head + "    r: {ahp_host: 'ws://127.0.0.1:1/ahp', ahp_chat: 'ahp-chat:/c', skills: [{id: a, role: x}]}\n",
 	} {
 		if _, err := ParseRegistry([]byte(raw)); err == nil {
 			t.Errorf("%s accepted", name)
@@ -39,7 +39,7 @@ func TestDeclaredMetadataEditsRefreshRestart(t *testing.T) {
 	cfg.HealthInterval = 0
 	ctx := context.Background()
 	ad := &bindingTestAdapter{}
-	adapters := map[string]execution.Adapter{"ahp":ad}
+	adapters := map[string]execution.Adapter{"ahp": ad}
 	b, err := openWithAdapters(ctx, cfg, adapters)
 	if err != nil {
 		t.Fatal(err)
