@@ -47,6 +47,16 @@ Go or adding CI workflows.
   the matching successful release workflow's `release-artifacts` artifact (not an
   unrelated PR's dry run). The GitHub connector can download the workflow artifact
   as a file in the sandbox even when direct GitHub downloads are unavailable.
+  For native OpenCode ACP experiments on Linux amd64, the same release run
+  also attempts to retain `opencode-v2.4.1-linux-amd64` separately. Download
+  it through the connector, verify its upstream archive against the included
+  `SHA256SUMS`, extract into the temporary experiment directory, and check
+  `opencode --version` and `opencode acp --help`. Use the absolute executable
+  path in the runtime declaration. This optional artifact follows the examples'
+  pinned OpenCode version and is not part of Agentiplex's published release,
+  image, or dependencies. Its job can fail independently of publishing, and
+  older or expired artifacts may be unavailable. Installation does not grant
+  outbound network access or model credentials; report inference separately.
 - Check the actual mounted file path, OS/architecture and free disk space. Extract
   the matching archive and `SHA256SUMS` into a temporary directory, verify the
   archive checksum, unpack it and run both binaries with `--version`. Read the
