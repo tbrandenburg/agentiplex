@@ -57,7 +57,14 @@ func Command()*cobra.Command{
 		data,err:=r.call(cmd.Context(),method,path,in);if err!=nil{return err}
 		_,err=fmt.Fprintln(cmd.OutOrStdout(),strings.TrimSpace(string(data)));return err
 	}
-	root.AddCommand(&cobra.Command{Use:"register ID URL",Args:cobra.ExactArgs(2),RunE:func(c *cobra.Command,a []string)error{return print(c,"POST","/api/v1/agents",map[string]string{"id":a[0],"url":a[1]})}})
+	var chat,cwd string
+	register:=&cobra.Command{Use:"register ID [PROTOCOL] BINDING",Short:"Register an agent",Long:"Register an agent:\n  register ID a2a URL\n  register ID ahp WSURL --chat ahp-chat:CHAT\n  register ID acp RUNTIME --cwd ABSOLUTE_DIR_ON_DAEMON_HOST\n  register ID URL            (shorthand for a2a)",Args:cobra.RangeArgs(2,3),RunE:func(c *cobra.Command,a []string)error{
+		in,err:=registration(a,chat,cwd);if err!=nil{return err}
+		return print(c,"POST","/api/v1/agents",in)
+	}}
+	register.Flags().StringVar(&chat,"chat","","existing AHP chat URI (ahp only)")
+	register.Flags().StringVar(&cwd,"cwd","","absolute workspace path on the daemon host (acp only)")
+	root.AddCommand(register)
 	agents:=&cobra.Command{Use:"agents"}
 	agents.AddCommand(&cobra.Command{Use:"list",Args:cobra.NoArgs,RunE:func(c *cobra.Command,a []string)error{return print(c,"GET","/api/v1/agents",nil)}},&cobra.Command{Use:"get ID",Args:cobra.ExactArgs(1),RunE:func(c *cobra.Command,a []string)error{return print(c,"GET","/api/v1/agents/"+url.PathEscape(a[0]),nil)}})
 	agents.AddCommand(&cobra.Command{Use:"refresh ID",Args:cobra.ExactArgs(1),RunE:func(c *cobra.Command,a []string)error{return print(c,"POST","/api/v1/agents/"+url.PathEscape(a[0])+"/refresh",nil)}},
@@ -212,4 +219,22 @@ func messageInput(c *cobra.Command,args []string,file string)(string,error){
  raw,err:=io.ReadAll(io.LimitReader(reader,(64<<10)+1));if err!=nil{return "",err}
  if len(raw)>64<<10{return "",fmt.Errorf("input exceeds 64 KiB")}
  return string(raw),nil
+}
+
+// registration builds the POST /api/v1/agents body; invalid or mixed arguments
+// fail locally before anything is sent.
+func registration(a []string,chat,cwd string)(map[string]string,error){
+	if len(a)==2{a=[]string{a[0],"a2a",a[1]}}
+	switch a[1]{
+	case "a2a":
+		if chat!=""||cwd!=""{return nil,fmt.Errorf("--chat/--cwd do not apply to a2a")}
+		return map[string]string{"id":a[0],"protocol":"a2a","url":a[2]},nil
+	case "ahp":
+		if chat==""||cwd!=""{return nil,fmt.Errorf("ahp requires --chat and excludes --cwd")}
+		return map[string]string{"id":a[0],"protocol":"ahp","host":a[2],"chat":chat},nil
+	case "acp":
+		if cwd==""||chat!=""{return nil,fmt.Errorf("acp requires --cwd and excludes --chat")}
+		return map[string]string{"id":a[0],"protocol":"acp","runtime":a[2],"cwd":cwd},nil
+	}
+	return nil,fmt.Errorf("unsupported protocol %q (use a2a, ahp or acp)",a[1])
 }

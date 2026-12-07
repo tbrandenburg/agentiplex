@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"strings"
 	"time"
 
@@ -44,6 +45,7 @@ func(b *Bus) sendChild(ctx context.Context,target,text,id,ingressMessageID,paren
 	}
 	if !errors.Is(err,ErrNotFound){return Delivery{},err}
 	a,err:=b.Agent(target);if err!=nil{return Delivery{},err}
+	if a.ACP!=nil&&(a.ACP.Blocked!=""||a.Endpoint==""){return Delivery{},fmt.Errorf("%w: ACP session is blocked or still provisioning; reconcile it first",ErrConflict)}
 	if err=b.guardFollow(target,a.binding(),false);err!=nil{return Delivery{},err}
 	d:=Delivery{ID:id,Caller:caller,ParentID:parent,IngressMessageID:ingressMessageID,Target:target,Text:text,State:"preparing",UpdatedAt:time.Now().UTC()}
 	d.bind(a.binding())

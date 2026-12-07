@@ -20,6 +20,8 @@ type Bus struct {
 	store *store.Store
 	adapters map[string]execution.Adapter // immutable after startup
 	localRuntimes acp.Runtimes
+	acpSpecs map[string]RuntimeSpec // approved runtimes; immutable after startup
+	provisioning map[string]bool // dynamic ACP IDs awaiting session/new; guarded by mu
 	mu sync.Mutex // Single-daemon admission and delivery state transitions.
 	ctx context.Context
 	cancel context.CancelFunc

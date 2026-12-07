@@ -59,9 +59,9 @@ func handlerMode(b *core.Bus,u *dashboard.UI,secured bool,publicURL ...string)ht
 		u,err:=b.Usage();respond(w,200,map[string]any{"deliveries":u},err)
 	})
 	mux.HandleFunc("POST /api/v1/agents",func(w http.ResponseWriter,r *http.Request){
-		var in struct{ID string `json:"id"`; URL string `json:"url"`}
+		var in struct{ID string `json:"id"`;Protocol string `json:"protocol"`;URL string `json:"url"`;Host string `json:"host"`;Chat string `json:"chat"`;Runtime string `json:"runtime"`;Cwd string `json:"cwd"`}
 		if !decode(w,r,&in){return}
-		a,err:=b.Register(r.Context(),in.ID,in.URL);respond(w,201,a,err)
+		a,err:=b.RegisterBinding(r.Context(),in.ID,in.Protocol,in.URL,in.Host,in.Chat,in.Runtime,in.Cwd);respond(w,201,a,err)
 	})
 	mux.HandleFunc("GET /api/v1/agents",func(w http.ResponseWriter,r *http.Request){
 		a,err:=b.Discover(r.URL.Query().Get("skill"),r.URL.Query().Get("tag"),r.URL.Query().Get("group"));respond(w,200,a,err)

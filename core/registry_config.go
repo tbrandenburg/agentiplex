@@ -3,6 +3,7 @@ package core
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/url"
@@ -17,7 +18,8 @@ import (
 )
 
 // AgentSpec declares one static agent: where its native A2A card lives and the
-// credential files bound to its ID. Descriptions and skills come from the card.
+// credential files bound to its ID. A2A descriptions and skills come from the card;
+// ACP/AHP agents may declare them (Description, Skills) for discovery.
 type AgentSpec struct {
 	URL string `yaml:"url"`
 	AHPHost string `yaml:"ahp_host"`
@@ -27,6 +29,8 @@ type AgentSpec struct {
 	TokenFile string `yaml:"token_file"`
 	OutboundTokenFile string `yaml:"outbound_token_file"`
 	Registration RegistrationSpec `yaml:"registration"`
+	Description string `yaml:"description"`
+	Skills []AgentSkill `yaml:"skills"`
 }
 
 // RegistrationSpec limits the number of live registrations owned by a named agent.
@@ -89,6 +93,7 @@ func (r Registry) Validate()error{
 	for _,id:=range r.ids(){
 		s:=r.Agents[id]
 		if !validID.MatchString(id){return fmt.Errorf("registry.agents.%q: invalid agent ID",id)}
+		if err:=s.validateDeclared();err!=nil{return fmt.Errorf("registry.agents.%s: %w",id,err)}
 		if s.Registration.MaxAgents<0{return fmt.Errorf("registry.agents.%s.registration.max_agents: must be nonnegative",id)}
 		if s.AHPHost!=""||s.AHPChat!=""{
 			if s.URL!=""||s.Runtime!=""||s.Cwd!=""{return fmt.Errorf("registry.agents.%s: ahp_host/ahp_chat exclude url/runtime/cwd",id)}
@@ -118,6 +123,45 @@ func (r Registry) Validate()error{
 		}
 	}
 	return nil
+}
+
+const maxDeclared=32
+
+// validateDeclared rejects A2A overrides and ambiguous skill declarations.
+func (s AgentSpec) validateDeclared()error{
+	if s.Description==""&&len(s.Skills)==0{return nil}
+	if s.AHPHost==""&&s.Runtime==""{return errors.New("description/skills are only for ACP/AHP agents; A2A cards are authoritative")}
+	if len(s.Description)>1024||len(s.Skills)>maxDeclared{return errors.New("description or skills too large")}
+	ids:=map[string]bool{}
+	for _,k:=range s.Skills{
+		if strings.TrimSpace(k.ID)==""||k.ID!=strings.TrimSpace(k.ID)||ids[strings.ToLower(k.ID)]{return fmt.Errorf("skills: id %q is empty, padded or duplicate",k.ID)}
+		ids[strings.ToLower(k.ID)]=true
+		if len(k.Tags)>maxDeclared{return fmt.Errorf("skills.%s: too many tags",k.ID)}
+		tags:=map[string]bool{}
+		for _,t:=range k.Tags{
+			if strings.TrimSpace(t)==""||t!=strings.TrimSpace(t)||tags[strings.ToLower(t)]{return fmt.Errorf("skills.%s: tag %q is empty, padded or duplicate",k.ID,t)}
+			tags[strings.ToLower(t)]=true
+		}
+	}
+	return nil
+}
+
+func (s AgentSpec) declared()*Declared{
+	if s.Description==""&&len(s.Skills)==0{return nil}
+	return &Declared{Description:s.Description,Skills:s.Skills}
+}
+
+// setDeclared stores operator-declared discovery metadata on an existing ACP/AHP
+// agent. It only rewrites the declaration (and only on change): binding, capacity,
+// native session/chat and queued work are untouched. Removal clears it.
+func (b *Bus) setDeclared(id string,d *Declared)error{
+	b.mu.Lock();defer b.mu.Unlock()
+	a,rev,err:=read[Agent](b.store.Registry,id);if err!=nil{return err}
+	if reflect.DeepEqual(a.Declared,d){return nil}
+	a.Declared=d
+	raw,err:=json.Marshal(a);if err!=nil{return err}
+	_,err=b.store.Registry.Update(id,raw,rev)
+	return err
 }
 
 // AgentTokenFiles merges declared inbound credentials into the existing ID->file map.
@@ -209,6 +253,11 @@ func (b *Bus) ApplyRegistry(ctx context.Context,r Registry)error{
 		}else{_,err=b.Register(c,id,r.Agents[id].URL)}
 		cancel()
 		if err!=nil{return fmt.Errorf("registry.agents.%s: cannot register (start the endpoint first, then restart): %w",id,err)}
+	}
+	for _,id:=range r.ids(){
+		if s:=r.Agents[id];s.Runtime!=""||s.AHPHost!=""{
+			if err:=b.setDeclared(id,s.declared());err!=nil{return fmt.Errorf("registry.agents.%s: %w",id,err)}
+		}
 	}
 	for _,kind:=range []string{"group","pool"}{
 		m:=r.Groups;if kind=="pool"{m=r.Pools}

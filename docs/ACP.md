@@ -24,6 +24,20 @@ The registry stores the native session ID, canonical cwd and a configuration fin
 
 Linux parent-death signaling stops the direct managed child if the daemon dies, and orderly shutdown kills and reaps it. This is not a generic process-tree supervisor: deployments that allow runtime-spawned descendants need a service/container cgroup and an appropriate kill policy. No automatic runtime restart, external-broker ownership, runtime migration or automatic session recreation is implemented.
 
+## Dynamic session registration
+
+A session can be added to an already-running, operator-approved runtime without restarting the daemon:
+
+```bash
+agentiplex register developer acp codex --cwd /workspace/developer
+```
+
+`codex` is a runtime ID from the `runtimes:` block, never an executable; `--cwd` must be an existing absolute directory **on the daemon host** (symlinks are resolved). REST: `POST /api/v1/agents` with `{"id","protocol":"acp","runtime","cwd"}`, under the same operator authorization as every registration. No runtime is created or reconfigured and no provider authentication is performed; credentials must already be forwarded through `pass_env`. Because a runtime declaration still requires at least one statically declared agent referencing it, an approved runtime is made available by a static agent; dynamic registration then adds further sessions to its running process.
+
+The intent (runtime, cwd, configuration fingerprint) is created atomically before `session/new`, so duplicate or concurrent registrations of an ID conflict without creating a second session, and the native session ID is committed before any work is accepted. A failure or crash between the RPC and the commit leaves a blocked record (never retried or replaced); remove it explicitly to start over. Rejected requests (unknown runtime, bad cwd, declared or existing ID) create no session. On restart, dynamic bindings are revalidated against the same runtime declaration, fingerprint and cwd and restored with `session/load`; a missing runtime declaration refuses startup, an unsupported or failed load leaves the agent unavailable.
+
+`agentiplex agents remove ID` follows the usual pending-work and collection guards and is refused while the session is still being created. It deletes only the registry record: the native conversation is not deleted, other sessions in the shared runtime process are untouched, and a removed dynamic binding stays removed after restart. A statically declared agent that is removed is provisioned again (new conversation) when the daemon restarts with its declaration; dynamic bindings are never declared and so never come back. Descriptive metadata (#103) is not set through registration.
+
 ## Authenticated collaboration (trusted local actors)
 
 The native ACP actor test uses existing HTTPS MCP authentication, one distinct agent token per directory and the runtime's native configuration. No new identity protocol or collaboration tool is needed. See [discussion-team native ACP notes](../examples/discussion-team/ACP.md). The runtime is not an OS sandbox; file-based credentials are not protected from a malicious same-user process. The real actor-owned acceptance test is the gate for this configuration, not the earlier marker-recall test.
@@ -32,3 +46,13 @@ The [mixed-team acceptance](../examples/mixed-team/README.md) also verifies a
 native ACP developer exchanging authenticated handovers with independent A2A
 and AHP actors. Provider selection in the optional live test occurs before
 activation only; it is not a production fallback feature.
+
+## Declared discovery metadata
+
+Managed ACP agents have no native card. Declare an optional `description` and `skills` (`id`, optional `name` defaulting to `id`, optional `tags`) on the registry entry so `discover --skill/--tag`, `agents list/get`, REST and MCP find them:
+
+```yaml
+    lead: {runtime: local, cwd: /workspace/lead, description: "Reviews diffs", skills: [{id: review, name: Review, tags: [go, security]}]}
+```
+
+The declaration is stored beside, not over, the adapter-resolved metadata and overlaid on read: refresh, health probes, restart and session load never overwrite it. Editing or removing it and restarting only rewrites that stored declaration (removal restores the adapter's description/skills); the native session/chat, capacity key, fingerprint and queued or accepted work are untouched and nothing is replayed. Empty/padded/duplicate skill IDs or tags, unknown fields and any declaration on an A2A (`url`) agent are rejected at startup; A2A cards stay authoritative and the A2A AI Catalog is unchanged.
