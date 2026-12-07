@@ -39,6 +39,33 @@ jobs:
           name: release-artifacts
           path: dist/
           if-no-files-found: error
+  opencode-experiment:
+    # Optional sandbox tooling, not a dependency of the published release.
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    continue-on-error: true
+    steps:
+      - name: Fetch and verify pinned upstream OpenCode for Linux amd64
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/opencode-artifact" "$RUNNER_TEMP/opencode-check"
+          cd "$RUNNER_TEMP/opencode-artifact"
+          curl --fail --location --retry 3 \
+            https://github.com/anomalyco/opencode/releases/download/v2.4.1/opencode-linux-x64.tar.gz \
+            --output opencode-linux-x64.tar.gz
+          echo '9ddd18e3faf64eaeccf6a0fcbc96a5c7a14520ae5fd5b61e5be51d894f478b47  opencode-linux-x64.tar.gz' > SHA256SUMS
+          sha256sum -c SHA256SUMS
+          tar -xzf opencode-linux-x64.tar.gz -C "$RUNNER_TEMP/opencode-check"
+          binary=$(find "$RUNNER_TEMP/opencode-check" -type f -name opencode -print -quit)
+          test -n "$binary"
+          test "$( "$binary" --version )" = '2.4.1'
+          "$binary" acp --help
+      - uses: actions/upload-artifact@v4
+        with:
+          name: opencode-v2.4.1-linux-amd64
+          path: ${{ runner.temp }}/opencode-artifact/
+          if-no-files-found: error
+          compression-level: 0
   publish:
     needs: artifacts
     runs-on: ubuntu-latest
