@@ -60,7 +60,10 @@ A2A-only.
 On restart every persisted AHP binding, declared or dynamic, is revalidated
 (canonical host and chat, capacity key, transport policy) before workers
 recover; a failure aborts startup rather than dropping or retargeting
-work. A dynamic binding need not be redeclared. A static declaration is
+work. This is fail-fast for the whole daemon: a dynamic binding denied by a
+tightened `allowed_origins` policy blocks startup. Remedy: restore the origin
+policy, or remove the binding with `agents remove` from a daemon that can
+still start (resolve its work first). A dynamic binding need not be redeclared. A static declaration is
 re-applied if identical and refused if it targets a different chat.
 `agents remove` of a dynamic binding persists across restarts (it is not
 recreated) and is refused while work or collections reference it.
@@ -110,4 +113,4 @@ AHP agents have no native card. Declare an optional `description` and `skills` (
     reviewer: {ahp_host: ws://127.0.0.1:8787/ahp, ahp_chat: ahp-chat:/existing-reviewer-chat, description: "Reviews diffs", skills: [{id: review, name: Review, tags: [go, security]}]}
 ```
 
-The declaration is stored beside, not over, the adapter-resolved metadata and overlaid on read: refresh, health probes, restart and session load never overwrite it. Editing or removing it and restarting only rewrites that stored declaration (removal restores the adapter's description/skills); the native session/chat, capacity key, fingerprint and queued or accepted work are untouched and nothing is replayed. Empty/padded/duplicate skill IDs or tags, unknown fields and any declaration on an A2A (`url`) agent are rejected at startup; A2A cards stay authoritative and the A2A AI Catalog is unchanged.
+The declaration is stored beside, not over, the adapter-resolved metadata and overlaid on read: refresh, health probes, restart and session load never overwrite it. Editing or removing it (or dropping the agent from the YAML) and restarting only rewrites that stored declaration (removal restores the adapter's description/skills); the native session/chat, capacity key, fingerprint and queued or accepted work are untouched and nothing is replayed. Empty/padded/duplicate skill IDs or tags, blank descriptions, skill IDs/names/tags over 128 characters, descriptions over 1024 characters, unknown fields and any declaration on an A2A (`url`) agent are rejected at startup; A2A cards stay authoritative and the A2A AI Catalog is unchanged.

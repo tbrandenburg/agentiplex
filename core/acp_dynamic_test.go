@@ -68,6 +68,15 @@ func TestDynamicACPRegistration(t *testing.T) {
 	if _, err := b.Agent("x"); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("rejected registration left a record: %v", err)
 	}
+	// given a dynamic registration, the response must equal the persisted record
+	reg1, err := b.RegisterBinding(ctx, "dev2", "acp", "", "", "", "local", cwd)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stored, err := b.Agent("dev2")
+	if err != nil || reg1.UpdatedAt.IsZero() || reg1.ObservedAt == nil || !reg1.UpdatedAt.Equal(stored.UpdatedAt) || stored.ObservedAt == nil || !reg1.ObservedAt.Equal(*stored.ObservedAt) {
+		t.Fatalf("response %+v differs from stored %+v (%v)", reg1, stored, err)
+	}
 	first, err := b.Agent("dev")
 	if err != nil || first.ACP == nil || first.ACP.Blocked != "" || first.Endpoint == "" {
 		t.Fatalf("dev: %+v %v", first, err)
@@ -126,7 +135,7 @@ func TestSendRejectsBlockedACPAgent(t *testing.T) {
 		t.Fatal(err)
 	}
 	a.ACP.Blocked = "session creation outcome unknown; operator reconciliation required"
-	if err = b.writeACPAgent(a, false); err != nil {
+	if _, err = b.writeACPAgent(a, false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err = b.Send(ctx, "dev", "hello", "blocked-1"); !errors.Is(err, ErrConflict) {

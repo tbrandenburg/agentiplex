@@ -24,11 +24,20 @@ import (
 	adapter "github.com/tbrandenburg/agentiplex/internal/adapters/a2a"
 )
 
-func Command() *cobra.Command {
+// newViper binds each known key to its AGENTIPLEX_* variable explicitly. AutomaticEnv
+// would let a parent-key variable such as the CLI's AGENTIPLEX_SERVER shadow every server.* key.
+func newViper(defaults map[string]any) *viper.Viper {
 	v:=viper.New()
 	v.SetEnvPrefix("AGENTIPLEX")
 	v.SetEnvKeyReplacer(strings.NewReplacer(".","_","-","_"))
-	v.AutomaticEnv()
+	for k,value:=range defaults{
+		v.SetDefault(k,value)
+		if err:=v.BindEnv(k);err!=nil{panic(err)}
+	}
+	return v
+}
+
+func Command() *cobra.Command {
 	d:=core.DefaultConfig()
 	home,_:=os.UserHomeDir()
 	storageDefault:=defaultStoragePath(os.Getenv("XDG_STATE_HOME"),home)
@@ -39,7 +48,7 @@ func Command() *cobra.Command {
 		"registry.namespace":d.Namespace,"registry.health_interval":d.HealthInterval,"delivery.allowed_origins":[]string{},"delivery.timeout":d.Timeout,
 		"delivery.workers":d.Workers,"delivery.retry_delay":d.RetryDelay,"delivery.max_attempts":d.MaxAttempts,"delivery.task_poll_interval":d.TaskPollInterval,"delivery.retention":7*24*time.Hour,
 	}
-	for k,value:=range defaults{v.SetDefault(k,value)}
+	v:=newViper(defaults)
 	var config string
 	cmd:=&cobra.Command{Use:"agentiplexd",Short:"Agentiplex collaboration daemon",Version:buildversion.Version(),SilenceUsage:true,Args:cobra.NoArgs,RunE:func(cmd *cobra.Command,args []string)error{
 		var raw []byte

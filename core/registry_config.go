@@ -11,6 +11,7 @@ import (
 	"strings"
 	"reflect"
 	"sort"
+	"unicode/utf8"
 
 	"github.com/tbrandenburg/agentiplex/internal/adapters/ahp"
 	"github.com/tbrandenburg/agentiplex/internal/security"
@@ -127,20 +128,26 @@ func (r Registry) Validate()error{
 
 const maxDeclared=32
 
+// Declared strings are bounded in characters (runes), not bytes.
+const maxDeclaredText=128
+
 // validateDeclared rejects A2A overrides and ambiguous skill declarations.
 func (s AgentSpec) validateDeclared()error{
 	if s.Description==""&&len(s.Skills)==0{return nil}
 	if s.AHPHost==""&&s.Runtime==""{return errors.New("description/skills are only for ACP/AHP agents; A2A cards are authoritative")}
-	if len(s.Description)>1024||len(s.Skills)>maxDeclared{return errors.New("description or skills too large")}
+	if s.Description!=""&&strings.TrimSpace(s.Description)==""{return errors.New("description must not be blank")}
+	if utf8.RuneCountInString(s.Description)>1024||len(s.Skills)>maxDeclared{return errors.New("description or skills too large")}
 	ids:=map[string]bool{}
 	for _,k:=range s.Skills{
 		if strings.TrimSpace(k.ID)==""||k.ID!=strings.TrimSpace(k.ID)||ids[strings.ToLower(k.ID)]{return fmt.Errorf("skills: id %q is empty, padded or duplicate",k.ID)}
 		ids[strings.ToLower(k.ID)]=true
+		if utf8.RuneCountInString(k.ID)>maxDeclaredText||utf8.RuneCountInString(k.Name)>maxDeclaredText{return fmt.Errorf("skills.%s: id or name longer than %d characters",k.ID,maxDeclaredText)}
 		if len(k.Tags)>maxDeclared{return fmt.Errorf("skills.%s: too many tags",k.ID)}
 		tags:=map[string]bool{}
 		for _,t:=range k.Tags{
 			if strings.TrimSpace(t)==""||t!=strings.TrimSpace(t)||tags[strings.ToLower(t)]{return fmt.Errorf("skills.%s: tag %q is empty, padded or duplicate",k.ID,t)}
 			tags[strings.ToLower(t)]=true
+			if utf8.RuneCountInString(t)>maxDeclaredText{return fmt.Errorf("skills.%s: tag longer than %d characters",k.ID,maxDeclaredText)}
 		}
 	}
 	return nil
@@ -258,6 +265,14 @@ func (b *Bus) ApplyRegistry(ctx context.Context,r Registry)error{
 		if s:=r.Agents[id];s.Runtime!=""||s.AHPHost!=""{
 			if err:=b.setDeclared(id,s.declared());err!=nil{return fmt.Errorf("registry.agents.%s: %w",id,err)}
 		}
+	}
+	// A persisted ACP/AHP agent no longer declared in YAML drops its stale declaration;
+	// dynamic registration carries no declaration, so this never loses live metadata.
+	agents,err:=b.Agents("","")
+	if err!=nil{return err}
+	for _,a:=range agents{
+		if _,declared:=r.Agents[a.ID];declared||a.Declared==nil{continue}
+		if err:=b.setDeclared(a.ID,nil);err!=nil{return fmt.Errorf("agent %s: %w",a.ID,err)}
 	}
 	for _,kind:=range []string{"group","pool"}{
 		m:=r.Groups;if kind=="pool"{m=r.Pools}
