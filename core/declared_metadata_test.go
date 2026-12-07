@@ -104,7 +104,7 @@ func TestDeclaredOverlayNotPersistedByACPRewrite(t *testing.T) {
 	}
 	defer b.Close()
 	a := Agent{ID: "dev", Protocol: "acp", Metadata: &AgentMetadata{Name: "dev"}, ACP: &ACPBinding{Runtime: "local"}, Endpoint: "local/s", CardURL: "local/s", Capacity: "local/s"}
-	if err = b.writeACPAgent(a, true); err != nil {
+	if _, err = b.writeACPAgent(a, true); err != nil {
 		t.Fatal(err)
 	}
 	if err = b.setDeclared("dev", &Declared{Description: "d", Skills: []AgentSkill{{ID: "x", Tags: []string{"t"}}}}); err != nil {
@@ -114,7 +114,7 @@ func TestDeclaredOverlayNotPersistedByACPRewrite(t *testing.T) {
 	if err != nil || read.Metadata.Description != "d" {
 		t.Fatalf("overlay missing: %+v %v", read, err)
 	}
-	if err = b.writeACPAgent(read, false); err != nil { // as configureACP does on restart
+	if _, err = b.writeACPAgent(read, false); err != nil { // as configureACP does on restart
 		t.Fatal(err)
 	}
 	if err = b.setDeclared("dev", nil); err != nil {
@@ -122,5 +122,64 @@ func TestDeclaredOverlayNotPersistedByACPRewrite(t *testing.T) {
 	}
 	if got, _ := b.Agent("dev"); got.Metadata.Description != "" || len(got.Metadata.Skills) != 0 {
 		t.Fatalf("declared metadata leaked into stored base: %+v", got.Metadata)
+	}
+}
+
+func TestDeclaredMetadataLimits(t *testing.T) {
+	const pre = "registry:\n  agents:\n    r: {ahp_host: 'ws://127.0.0.1:1/ahp', ahp_chat: 'ahp-chat:/c', "
+	long := strings.Repeat("é", maxDeclaredText+1) // 129 runes, 258 bytes
+	fits := strings.Repeat("é", maxDeclaredText)   // 128 runes, 256 bytes
+	for name, c := range map[string]struct {
+		decl string
+		ok   bool
+	}{
+		"blank description":      {"description: '   '}", false},
+		"long skill id":          {"skills: [{id: " + long + "}]}", false},
+		"long skill name":        {"skills: [{id: a, name: " + long + "}]}", false},
+		"long tag":               {"skills: [{id: a, tags: [" + long + "]}]}", false},
+		"long description":       {"description: " + strings.Repeat("x", 1025) + "}", false},
+		"multibyte at the limit": {"skills: [{id: " + fits + ", name: " + fits + ", tags: [" + fits + "]}]}", true},
+		"description at limit":   {"description: " + strings.Repeat("x", 1024) + "}", true},
+	} {
+		_, err := ParseRegistry([]byte(pre + c.decl + "\n"))
+		if (err == nil) != c.ok {
+			t.Errorf("%s: ok=%v err=%v", name, c.ok, err)
+		}
+	}
+}
+
+func TestApplyRegistryClearsStaleDeclared(t *testing.T) {
+	cfg := DefaultConfig()
+	cfg.Storage = t.TempDir()
+	cfg.HealthInterval = 0
+	ctx := context.Background()
+	b, err := openWithAdapters(ctx, cfg, map[string]execution.Adapter{"ahp": &bindingTestAdapter{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer b.Close()
+	for _, id := range []string{"stale", "plain"} {
+		if _, err = b.register(ctx, id, "ahp", "runtime/"+id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err = b.setDeclared("stale", &Declared{Description: "old"}); err != nil {
+		t.Fatal(err)
+	}
+
+	// given "stale" dropped from YAML, "plain" never declared
+	// when the registry is applied
+	if err = b.ApplyRegistry(ctx, Registry{}); err != nil {
+		t.Fatal(err)
+	}
+
+	// then only the stale declaration is gone; the other record is untouched
+	stale, _ := b.Agent("stale")
+	if stale.Declared != nil || stale.Metadata.Description != "test agent" {
+		t.Fatalf("stale declaration kept: %+v %+v", stale.Declared, stale.Metadata)
+	}
+	plain, _ := b.Agent("plain")
+	if plain.Declared != nil || plain.Endpoint != "runtime/plain" {
+		t.Fatalf("plain agent changed: %+v", plain)
 	}
 }

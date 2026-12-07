@@ -130,7 +130,7 @@ func (b *Bus) configureACP(ctx context.Context,reg Registry)error{
 		if !ok||a.ACP==nil||a.ACP.Blocked!=""||a.Endpoint!=d.Endpoint{continue}
 		a.ACP.Blocked="previous ACP turn outcome unknown; operator reconciliation required"
 		a.Reachability="unreachable"
-		if err=b.writeACPAgent(a,false);err!=nil{return err}
+		if a,err=b.writeACPAgent(a,false);err!=nil{return err}
 		existing[id]=a
 	}
 	if err=privateDir(root);err!=nil{return err}
@@ -149,7 +149,7 @@ func (b *Bus) configureACP(ctx context.Context,reg Registry)error{
 	for _,id:=range sids{
 		a,found:=existing[id]
 		if found&&a.ACP.Blocked!=""{continue}
-		if _,err=b.provisionACP(ctx,id,specs[id].Runtime,cwds[id],hashes[id],a,found);err!=nil{return err}
+		if err=b.provisionACP(ctx,id,specs[id].Runtime,cwds[id],hashes[id],a,found);err!=nil{return err}
 	}
 	return nil
 }
@@ -166,24 +166,27 @@ func canonicalCwd(cwd string)(string,error){
 // registration: it loads the exact persisted session, or records intent before
 // session/new and commits the native ID. A found session that cannot be loaded
 // is marked unreachable and never replaced.
-func (b *Bus) provisionACP(ctx context.Context,id,runtime,cwd,hash string,a Agent,found bool)(Agent,error){
+func (b *Bus) provisionACP(ctx context.Context,id,runtime,cwd,hash string,a Agent,found bool)error{
 	rt:=b.localRuntimes[runtime]
 	meta:=execution.Metadata{Name:id}
 	setup,cancel:=context.WithTimeout(ctx,b.cfg.Timeout)
 	defer cancel()
 	if found{
 		_,sessionID,ok:=strings.Cut(a.Endpoint,"/")
-		if !ok||sessionID==""{return a,fmt.Errorf("agent %s: invalid persisted ACP session",id)}
+		if !ok||sessionID==""{return fmt.Errorf("agent %s: invalid persisted ACP session",id)}
 		target,err:=rt.LoadSession(setup,cwd,sessionID,meta)
 		a.Reachability="reachable"
 		if err!=nil||target!=a.Endpoint{a.Reachability="unreachable"} // never replace an unavailable native session
-		return a,b.writeACPAgent(a,false)
+		_,err=b.writeACPAgent(a,false)
+		return err
 	}
 	// Record intent before session/new. A crash or error between the RPC
 	// and committing its ID leaves a blocked registry entry, not a retry.
 	a=Agent{ID:id,Protocol:"acp",Metadata:&meta,Reachability:"unreachable",ACP:&ACPBinding{Runtime:runtime,Cwd:cwd,ConfigHash:hash,Blocked:"session creation outcome unknown; operator reconciliation required"}}
-	if err:=b.writeACPAgent(a,true);err!=nil{return a,err}
-	return b.commitACP(setup,rt,a,cwd,meta)
+	a,err:=b.writeACPAgent(a,true)
+	if err!=nil{return err}
+	_,err=b.commitACP(setup,rt,a,cwd,meta)
+	return err
 }
 
 func (b *Bus) commitACP(ctx context.Context,rt *acp.Runtime,a Agent,cwd string,meta execution.Metadata)(Agent,error){
@@ -192,7 +195,7 @@ func (b *Bus) commitACP(ctx context.Context,rt *acp.Runtime,a Agent,cwd string,m
 	a.Endpoint,a.CardURL,a.Capacity=target,target,target
 	a.ACP.Blocked=""
 	a.Reachability="reachable"
-	if err=b.writeACPAgent(a,false);err!=nil{return a,err}
+	if a,err=b.writeACPAgent(a,false);err!=nil{return a,err}
 	b.emit("agent.registered",a.ID,"","")
 	return a,nil
 }
@@ -211,7 +214,7 @@ func (b *Bus) registerACP(ctx context.Context,id,runtime,cwd string)(Agent,error
 	b.mu.Lock()
 	if b.provisioning==nil{b.provisioning=map[string]bool{}}
 	if _,declared:=b.registrationLimits[id];declared{b.mu.Unlock();return Agent{},ErrConflict}
-	if err=b.writeACPAgent(a,true);err!=nil{
+	if a,err=b.writeACPAgent(a,true);err!=nil{
 		b.mu.Unlock()
 		if errors.Is(err,nats.ErrKeyExists){return Agent{},ErrConflict}
 		return Agent{},err
@@ -225,14 +228,15 @@ func (b *Bus) registerACP(ctx context.Context,id,runtime,cwd string)(Agent,error
 	return a,err
 }
 
-func (b *Bus) writeACPAgent(a Agent,create bool)error{
+// writeACPAgent persists a stamped copy and returns it, so callers report the stored record.
+func (b *Bus) writeACPAgent(a Agent,create bool)(Agent,error){
 	now:=time.Now().UTC()
 	a.ObservedAt=&now
 	a.UpdatedAt=now
 	a.Metadata=&execution.Metadata{Name:a.ID} // never persist the read-time declared overlay as the base
-	raw,err:=json.Marshal(a);if err!=nil{return err}
+	raw,err:=json.Marshal(a);if err!=nil{return a,err}
 	if create{_,err=b.store.Registry.Create(a.ID,raw)}else{_,err=b.store.Registry.Put(a.ID,raw)}
-	return err
+	return a,err
 }
 
 // Quarantine before settling an ambiguous managed ACP delivery, so retention
@@ -251,5 +255,6 @@ func (b *Bus) quarantineACP(d *Delivery)error{
 	if a.ACP==nil||a.Endpoint!=d.Endpoint||a.ACP.Blocked!=""{return nil}
 	a.ACP.Blocked="previous ACP turn outcome unknown; operator reconciliation required"
 	a.Reachability="unreachable"
-	return b.writeACPAgent(a,false)
+	_,err=b.writeACPAgent(a,false)
+	return err
 }
