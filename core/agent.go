@@ -35,9 +35,13 @@ type Agent struct {
 	UpdatedAt time.Time `json:"updatedAt"`
 }
 
+// dedicated reports a command-backed ACP agent that owns its runtime process.
+func (a Agent) dedicated() bool {return a.ACP!=nil&&len(a.ACP.Command)>0}
+
 // ACPBinding pins operator configuration and records ambiguous provisioning or execution.
 type ACPBinding struct {
 	Runtime string `json:"runtime"`
+	Command []string `json:"command,omitempty"` // command-backed registration: resolved absolute executable and arguments of the dedicated child
 	Cwd string `json:"cwd"`
 	ConfigHash string `json:"configHash"`
 	Blocked string `json:"blocked,omitempty"`

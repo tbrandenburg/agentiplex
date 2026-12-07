@@ -42,7 +42,7 @@ func TestDynamicACPRegistration(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			_, err := b.RegisterBinding(ctx, "dev", "acp", "", "", "", "local", cwd)
+			_, err := b.RegisterBinding(ctx, "dev", "acp", "", "", "", "local", cwd, nil)
 			switch {
 			case err == nil:
 				wins.Add(1)
@@ -58,18 +58,18 @@ func TestDynamicACPRegistration(t *testing.T) {
 		t.Fatalf("wins=%d conflicts=%d", wins.Load(), conflicts.Load())
 	}
 	for name, in := range map[string][3]string{"unknown runtime": {"x", "nope", cwd}, "relative cwd": {"x", "local", "rel"}, "missing cwd": {"x", "local", cwd + "/missing"}, "declared ID": {"lead", "local", cwd}} {
-		if _, err := b.RegisterBinding(ctx, in[0], "acp", "", "", "", in[1], in[2]); err == nil {
+		if _, err := b.RegisterBinding(ctx, in[0], "acp", "", "", "", in[1], in[2], nil); err == nil {
 			t.Errorf("%s accepted", name)
 		}
 	}
-	if _, err := b.RegisterBinding(ctx, "x", "acp", "http://a", "", "", "local", cwd); !errors.Is(err, ErrInvalid) {
+	if _, err := b.RegisterBinding(ctx, "x", "acp", "http://a", "", "", "local", cwd, nil); !errors.Is(err, ErrInvalid) {
 		t.Errorf("mixed params: %v", err)
 	}
 	if _, err := b.Agent("x"); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("rejected registration left a record: %v", err)
 	}
 	// given a dynamic registration, the response must equal the persisted record
-	reg1, err := b.RegisterBinding(ctx, "dev2", "acp", "", "", "", "local", cwd)
+	reg1, err := b.RegisterBinding(ctx, "dev2", "acp", "", "", "", "local", cwd, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -84,7 +84,7 @@ func TestDynamicACPRegistration(t *testing.T) {
 	if err = b.RemoveAgent(ctx, "dev"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err = b.RegisterBinding(ctx, "dev", "acp", "", "", "", "local", cwd); err != nil {
+	if _, err = b.RegisterBinding(ctx, "dev", "acp", "", "", "", "local", cwd, nil); err != nil {
 		t.Fatal(err)
 	}
 	b.Close()
@@ -124,7 +124,7 @@ func TestSendRejectsBlockedACPAgent(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer b.Close()
-	if _, err = b.RegisterBinding(ctx, "dev", "acp", "", "", "", "local", cwd); err != nil {
+	if _, err = b.RegisterBinding(ctx, "dev", "acp", "", "", "", "local", cwd, nil); err != nil {
 		t.Fatal(err)
 	}
 	if _, err = b.Send(ctx, "dev", "hello", "ok-1"); err != nil {

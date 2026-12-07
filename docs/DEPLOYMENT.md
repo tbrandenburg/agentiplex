@@ -117,6 +117,7 @@ registry:
   pools:  {reviewers: [architect]}
 ```
 
+- `registry.allow_command_registration: true` (default false) lets operators register a dedicated ACP process at runtime (`register ID acp --cwd DIR -- COMMAND`); it grants process-execution authority as the daemon OS user and is refused on unauthenticated non-loopback listeners. See [command-backed registration](ACP.md#command-backed-registration-dedicated-process).
 - Choose one native binding per agent: `url` for an A2A base URL or Agent Card URL; `runtime` plus `cwd` for [managed ACP](ACP.md); or `ahp_host` plus `ahp_chat` for [external AHP](NATIVE-AHP.md). A2A descriptions and skills come from its native card, never from YAML. See the protocol guides for startup and recovery restrictions.
 - `registration.max_agents`: optional nonnegative limit on live A2A registrations this authenticated agent may create via MCP; absent or zero denies new registration. Removing an owned registration frees capacity. Delegated registration requires an explicitly allowed origin (including loopback), and does not create credentials. Existing ownership can be released even after lowering the limit.
 - `token_file`: inbound bearer credential bound to that agent ID through the same principal model as `security.agent_token_files`; required in secure mode. Use `security.agent_token_files` only for credential IDs that are not declared here; an ID credentialed in both places is rejected.

@@ -12,6 +12,7 @@ type Config struct {
 	BrokerTokenFile string
 	BrokerCredentialsFile string
 	BrokerCAFile string
+	AllowCommandACP bool // daemon-owner opt-in: operators may register command-backed ACP agents (process execution as the daemon user)
 	BrokerSync time.Duration // embedded fsync interval; zero fsyncs every write
 	OutboundTokenFiles map[string]string
 	OutboundMCPKeyFiles map[string]string

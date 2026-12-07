@@ -45,7 +45,7 @@ func Command() *cobra.Command {
 		"server.listen":"127.0.0.1:8080","server.public_url":"","server.trusted_network":false,"protocols.mcp.enabled":false,"observability.dashboard":true,"observability.dashboard_schema":"","observability.dashboard_theme":"cxd","observability.dashboard_refresh_interval":2*time.Second,
 		"security.operator_token_file":"","security.agent_token_files":map[string]string{},"security.viewer_token_file":"","server.tls_cert_file":"","server.tls_key_file":"","broker.token_file":"","broker.credentials_file":"","broker.ca_file":"","delivery.ca_file":"",
 		"broker.mode":d.BrokerMode,"broker.url":"","broker.storage":storageDefault,"broker.replicas":d.Replicas,"broker.sync":"always",
-		"registry.namespace":d.Namespace,"registry.health_interval":d.HealthInterval,"delivery.allowed_origins":[]string{},"delivery.timeout":d.Timeout,
+		"registry.namespace":d.Namespace,"registry.allow_command_registration":false,"registry.health_interval":d.HealthInterval,"delivery.allowed_origins":[]string{},"delivery.timeout":d.Timeout,
 		"delivery.workers":d.Workers,"delivery.retry_delay":d.RetryDelay,"delivery.max_attempts":d.MaxAttempts,"delivery.task_poll_interval":d.TaskPollInterval,"delivery.retention":7*24*time.Hour,
 	}
 	v:=newViper(defaults)
@@ -59,7 +59,7 @@ func Command() *cobra.Command {
 		files,err:=outboundCredentialFiles(raw,"token_files",os.Getenv("AGENTIPLEX_DELIVERY_TOKEN_FILES"));if err!=nil{return err}
 		mcpKeys,err:=outboundCredentialFiles(raw,"x_mcp_key_files",os.Getenv("AGENTIPLEX_DELIVERY_X_MCP_KEY_FILES"));if err!=nil{return err}
 		if config!=""{v.SetConfigFile(config);if err=v.ReadConfig(bytes.NewReader(raw));err!=nil{return err}}
-		cfg:=core.Config{BrokerMode:v.GetString("broker.mode"),BrokerURL:v.GetString("broker.url"),BrokerTokenFile:v.GetString("broker.token_file"),BrokerCredentialsFile:v.GetString("broker.credentials_file"),BrokerCAFile:v.GetString("broker.ca_file"),OutboundCAFile:v.GetString("delivery.ca_file"),Storage:v.GetString("broker.storage"),Replicas:v.GetInt("broker.replicas"),Namespace:v.GetString("registry.namespace"),AllowedOrigins:v.GetStringSlice("delivery.allowed_origins"),Timeout:v.GetDuration("delivery.timeout"),RetryDelay:v.GetDuration("delivery.retry_delay"),Workers:v.GetInt("delivery.workers"),MaxAttempts:v.GetInt("delivery.max_attempts"),TaskPollInterval:v.GetDuration("delivery.task_poll_interval"),HealthInterval:v.GetDuration("registry.health_interval"),Retention:v.GetDuration("delivery.retention")}
+		cfg:=core.Config{BrokerMode:v.GetString("broker.mode"),BrokerURL:v.GetString("broker.url"),BrokerTokenFile:v.GetString("broker.token_file"),BrokerCredentialsFile:v.GetString("broker.credentials_file"),BrokerCAFile:v.GetString("broker.ca_file"),OutboundCAFile:v.GetString("delivery.ca_file"),Storage:v.GetString("broker.storage"),Replicas:v.GetInt("broker.replicas"),Namespace:v.GetString("registry.namespace"),AllowedOrigins:v.GetStringSlice("delivery.allowed_origins"),Timeout:v.GetDuration("delivery.timeout"),RetryDelay:v.GetDuration("delivery.retry_delay"),Workers:v.GetInt("delivery.workers"),MaxAttempts:v.GetInt("delivery.max_attempts"),TaskPollInterval:v.GetDuration("delivery.task_poll_interval"),HealthInterval:v.GetDuration("registry.health_interval"),Retention:v.GetDuration("delivery.retention"),AllowCommandACP:v.GetBool("registry.allow_command_registration")}
 		cfg.OutboundMCPKeyFiles=mcpKeys
 		var reg core.Registry
 		if config!=""{
@@ -114,6 +114,7 @@ func run(ctx context.Context,cfg core.Config,listen,publicURL string,trusted,das
 	if auth!=nil&&dashboardEnabled&&!auth.HasViewer(){return errors.New("authenticated dashboard requires a viewer credential or --dashboard=false")}
 	if mcpEnabled&&auth==nil&&(parseErr!=nil||!ip.Unmap().IsLoopback()){return errors.New("MCP requires a literal loopback listener; remote access is not supported") }
 	if auth==nil&&!trusted&&(parseErr!=nil||!ip.Unmap().IsLoopback()){return errors.New("non-loopback bind requires authenticated TLS or explicit isolated --trusted-network demo mode")}
+	if cfg.AllowCommandACP&&auth==nil&&(parseErr!=nil||!ip.Unmap().IsLoopback()){return errors.New("registry.allow_command_registration grants process execution: it requires operator authentication or a literal loopback listener")}
 	ln,err:=net.Listen("tcp",listen);if err!=nil{return err};defer ln.Close()
 	publicURL,err=adapter.PublicURL(publicURL,ln.Addr().String());if err!=nil{return err}
 	if (certFile!="")!=strings.HasPrefix(publicURL,"https://"){return errors.New("public URL scheme must match listener TLS configuration")}

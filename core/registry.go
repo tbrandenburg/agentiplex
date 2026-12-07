@@ -33,18 +33,19 @@ func(b *Bus) Register(ctx context.Context,id,url string)(Agent,error){
 }
 
 // RegisterBinding is the operator registration entry point: an A2A URL, an
-// existing AHP chat (host+chat) or a new session in an approved running ACP runtime (runtime+cwd). The binding parameters are mutually exclusive.
-func(b *Bus) RegisterBinding(ctx context.Context,id,protocol,url,host,chat,runtime,cwd string)(Agent,error){
+// existing AHP chat (host+chat), a new session in an approved running ACP runtime (runtime+cwd) or, when the daemon owner enabled it, a dedicated ACP child process (command+cwd). The binding parameters are mutually exclusive.
+func(b *Bus) RegisterBinding(ctx context.Context,id,protocol,url,host,chat,runtime,cwd string,command []string)(Agent,error){
 	switch protocol{
 	case "","a2a":
-		if url==""||host!=""||chat!=""||runtime!=""||cwd!=""{return Agent{},fmt.Errorf("%w: a2a requires only url",ErrInvalid)}
+		if url==""||host!=""||chat!=""||runtime!=""||cwd!=""||command!=nil{return Agent{},fmt.Errorf("%w: a2a requires only url",ErrInvalid)}
 		return b.register(ctx,id,"a2a",url)
 	case "ahp":
-		if host==""||chat==""||url!=""||runtime!=""||cwd!=""{return Agent{},fmt.Errorf("%w: ahp requires host and chat, not url",ErrInvalid)}
+		if host==""||chat==""||url!=""||runtime!=""||cwd!=""||command!=nil{return Agent{},fmt.Errorf("%w: ahp requires host and chat, not url",ErrInvalid)}
 		address,err:=ahp.Address(host,chat);if err!=nil{return Agent{},fmt.Errorf("%w: %v",ErrInvalid,err)}
 		return b.register(ctx,id,"ahp",address)
 	case "acp":
-		if runtime==""||cwd==""||url!=""||host!=""||chat!=""{return Agent{},fmt.Errorf("%w: acp requires runtime and cwd only",ErrInvalid)}
+		if cwd==""||url!=""||host!=""||chat!=""||(runtime=="")==(command==nil){return Agent{},fmt.Errorf("%w: acp requires cwd and exactly one of runtime or command",ErrInvalid)}
+		if command!=nil{return b.registerCommandACP(ctx,id,cwd,command)}
 		return b.registerACP(ctx,id,runtime,cwd)
 	}
 	return Agent{},fmt.Errorf("%w: unsupported protocol %q",ErrInvalid,protocol)

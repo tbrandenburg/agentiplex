@@ -50,6 +50,7 @@ type Registry struct {
 	Runtimes map[string]RuntimeSpec `yaml:"-"`
 	Namespace any `yaml:"namespace"`
 	HealthInterval any `yaml:"health_interval"`
+	AllowCommandRegistration any `yaml:"allow_command_registration"` // read by the daemon; see Config.AllowCommandACP
 	Agents map[string]AgentSpec `yaml:"agents"`
 	Groups map[string][]string `yaml:"groups"`
 	Pools map[string][]string `yaml:"pools"`

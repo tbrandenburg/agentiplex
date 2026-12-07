@@ -2,6 +2,8 @@
 
 This is the same [living Markdown contract](contract-actors.md) and [role instructions](roles/) as the existing example, with one managed `opencode acp` process and no A2A gateways. Use a disposable trusted-local workspace, Linux, embedded synchronous storage and the pinned OpenCode version from [examples/README](../README.md).
 
+As an alternative to a static `runtimes:` block, with `registry.allow_command_registration: true` each actor can be registered at runtime as its own dedicated process: `agentiplex register lead acp --cwd /work/lead -- opencode acp`. The child receives only the minimal environment (no request-supplied or inherited variables), so settings such as `NODE_EXTRA_CA_CERTS` for an HTTPS MCP daemon require the static runtime with `pass_env` instead. The opt-in grants the operator credential process-execution authority as the daemon OS user (not a sandbox); see [command-backed registration](../../docs/ACP.md#command-backed-registration-dedicated-process).
+
 Configure the existing authenticated HTTPS daemon with MCP enabled and a distinct `token_file` for each registry agent. Use one canonical working directory per actor and use the existing role Markdown as the native primary agent's `system` value. In each directory, native `opencode.json` uses its own token file and selected primary agent:
 
 ```json

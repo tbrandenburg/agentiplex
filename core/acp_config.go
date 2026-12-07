@@ -41,6 +41,18 @@ func runtimeEnvironment(home string,pass []string)([]string,error){
 	return env,nil
 }
 
+// runtimeCommand resolves the executable to an absolute path and gives the
+// child a private persistent HOME and the minimal environment. Nothing else is inherited.
+func runtimeCommand(root,id string,spec RuntimeSpec)(*exec.Cmd,error){
+	path,err:=exec.LookPath(spec.Command[0]);if err!=nil{return nil,err}
+	path,err=filepath.Abs(path);if err!=nil{return nil,err}
+	home:=filepath.Join(root,id)
+	env,err:=runtimeEnvironment(home,spec.PassEnv);if err!=nil{return nil,err}
+	cmd:=exec.Command(path,spec.Command[1:]...)
+	cmd.Env=env;cmd.Dir=home
+	return cmd,nil
+}
+
 func configHash(s RuntimeSpec,cwd string)string{
 	// Hash only configuration, never secret values. Sort the environment names
 	// so reordering a list does not invalidate a binding.
@@ -65,7 +77,10 @@ func privateDir(path string)error{
 func (b *Bus) configureACP(ctx context.Context,reg Registry)error{
 	agents,err:=b.Agents("","")
 	if err!=nil{return err}
-	if len(reg.Runtimes)==0{
+	for _,a:=range agents{
+		if a.dedicated()&&!b.cfg.AllowCommandACP{return fmt.Errorf("persisted command-backed ACP agent %s requires command registration to be enabled; refusing to discard binding",a.ID)}
+	}
+	if len(reg.Runtimes)==0&&!b.cfg.AllowCommandACP{
 		for _,a:=range agents{if a.ACP!=nil{return fmt.Errorf("persisted ACP agent %s requires its runtime declaration; refusing to discard binding",a.ID)}}
 		return nil
 	}
@@ -76,9 +91,23 @@ func (b *Bus) configureACP(ctx context.Context,reg Registry)error{
 	if err!=nil{return err}
 	// Persisted dynamic ACP bindings are revalidated like declared ones, from
 	// their stored runtime and cwd; a missing runtime declaration is fatal.
+	// A command-backed binding persists its exact resolved command: it is
+	// restored as its own dedicated runtime, never re-resolved from PATH. A blocked one
+	// has no usable session, so no child is started for it.
 	specs:=map[string]AgentSpec{}
+	runtimes:=map[string]RuntimeSpec{}
+	for id,spec:=range reg.Runtimes{runtimes[id]=spec}
+	dedicated:=map[string]string{} // dedicated runtime ID -> owning agent
 	for id,spec:=range reg.Agents{if spec.Runtime!=""{specs[id]=spec}}
 	for _,a:=range agents{
+		if a.dedicated(){
+			if a.ACP.Blocked!=""{continue}
+			if _,declared:=reg.Agents[a.ID];declared||a.ACP.Runtime!=commandRuntimeID(a.ID){return fmt.Errorf("agent %s: refusing to retarget persisted ACP binding",a.ID)}
+			runtimes[a.ACP.Runtime]=RuntimeSpec{Protocol:"acp",Command:a.ACP.Command}
+			dedicated[a.ACP.Runtime]=a.ID
+			specs[a.ID]=AgentSpec{Runtime:a.ACP.Runtime,Cwd:a.ACP.Cwd}
+			continue
+		}
 		if _,ok:=reg.Agents[a.ID];!ok&&a.ACP!=nil{
 			if _,ok:=reg.Runtimes[a.ACP.Runtime];!ok{return fmt.Errorf("persisted ACP agent %s requires runtime %s; refusing to discard binding",a.ID,a.ACP.Runtime)}
 			specs[a.ID]=AgentSpec{Runtime:a.ACP.Runtime,Cwd:a.ACP.Cwd}
@@ -90,15 +119,10 @@ func (b *Bus) configureACP(ctx context.Context,reg Registry)error{
 	cwds:=map[string]string{}
 	hashes:=map[string]string{}
 	commands:=map[string]*exec.Cmd{}
-	ids:=make([]string,0,len(reg.Runtimes))
-	for id,spec:=range reg.Runtimes{
+	ids:=make([]string,0,len(runtimes))
+	for id,spec:=range runtimes{
 		ids=append(ids,id)
-		path,err:=exec.LookPath(spec.Command[0]);if err!=nil{return fmt.Errorf("runtime %s: %w",id,err)}
-		path,err=filepath.Abs(path);if err!=nil{return err}
-		home:=filepath.Join(root,id)
-		env,err:=runtimeEnvironment(home,spec.PassEnv);if err!=nil{return fmt.Errorf("runtime %s: %w",id,err)}
-		cmd:=exec.Command(path,spec.Command[1:]...)
-		cmd.Env=env;cmd.Dir=home
+		cmd,err:=runtimeCommand(root,id,spec);if err!=nil{return fmt.Errorf("runtime %s: %w",id,err)}
 		commands[id]=cmd
 	}
 	sort.Strings(ids)
@@ -106,12 +130,13 @@ func (b *Bus) configureACP(ctx context.Context,reg Registry)error{
 		spec:=specs[id]
 		cwd,err:=canonicalCwd(spec.Cwd);if err!=nil{return fmt.Errorf("agent %s cwd: %w",id,err)}
 		cwds[id]=cwd
-		hashes[id]=configHash(reg.Runtimes[spec.Runtime],cwd)
+		hashes[id]=configHash(runtimes[spec.Runtime],cwd)
 	}
 	existing:=map[string]Agent{}
 	for _,a:=range agents{
 		existing[a.ID]=a
 		if a.Protocol=="ahp"{continue} // configureAHP has already checked persisted AHP bindings
+		if a.dedicated()&&a.ACP.Blocked!=""{continue} // inert intent; removable once the daemon is up
 		if a.ACP==nil{
 			if spec,ok:=reg.Agents[a.ID];ok&&(spec.Runtime!=""||spec.AHPHost!=""||protocolOf(a.Protocol)!="a2a"||!sameCard(spec.URL,a.CardURL)){return fmt.Errorf("agent %s: refusing to retarget persisted A2A registration",a.ID)}
 			continue
@@ -134,16 +159,17 @@ func (b *Bus) configureACP(ctx context.Context,reg Registry)error{
 		existing[id]=a
 	}
 	if err=privateDir(root);err!=nil{return err}
-	b.localRuntimes=acp.Runtimes{}
+	b.localRuntimes=acp.NewRuntimes()
 	b.adapters["acp"]=b.localRuntimes
 	for _,id:=range ids{
+		if owner,ok:=dedicated[id];ok&&existing[owner].ACP.Blocked!=""{continue}
 		cmd:=commands[id]
 		if err=privateDir(cmd.Dir);err!=nil{return err}
 		setup,cancel:=context.WithTimeout(ctx,b.cfg.Timeout)
 		rt,err:=acp.StartManaged(setup,id,cmd)
 		cancel()
 		if err!=nil{return fmt.Errorf("runtime %s: %w",id,err)}
-		b.localRuntimes[id]=rt
+		if err=b.localRuntimes.Add(id,rt);err!=nil{rt.Close();return err}
 	}
 	b.acpSpecs=reg.Runtimes
 	for _,id:=range sids{
@@ -167,7 +193,8 @@ func canonicalCwd(cwd string)(string,error){
 // session/new and commits the native ID. A found session that cannot be loaded
 // is marked unreachable and never replaced.
 func (b *Bus) provisionACP(ctx context.Context,id,runtime,cwd,hash string,a Agent,found bool)error{
-	rt:=b.localRuntimes[runtime]
+	rt:=b.localRuntimes.Get(runtime)
+	if rt==nil{return fmt.Errorf("agent %s: runtime %s is not running",id,runtime)}
 	meta:=execution.Metadata{Name:id}
 	setup,cancel:=context.WithTimeout(ctx,b.cfg.Timeout)
 	defer cancel()
@@ -206,9 +233,9 @@ func (b *Bus) commitACP(ctx context.Context,rt *acp.Runtime,a Agent,cwd string,m
 func (b *Bus) registerACP(ctx context.Context,id,runtime,cwd string)(Agent,error){
 	if !validID.MatchString(id){return Agent{},fmt.Errorf("%w: invalid agent ID",ErrInvalid)}
 	spec,ok:=b.acpSpecs[runtime]
-	if !ok||b.localRuntimes[runtime]==nil{return Agent{},fmt.Errorf("%w: unknown runtime %q",ErrInvalid,runtime)}
+	rt:=b.localRuntimes.Get(runtime)
+	if !ok||rt==nil{return Agent{},fmt.Errorf("%w: unknown runtime %q",ErrInvalid,runtime)}
 	cwd,err:=canonicalCwd(cwd);if err!=nil{return Agent{},fmt.Errorf("%w: cwd: %v",ErrInvalid,err)}
-	rt:=b.localRuntimes[runtime]
 	meta:=execution.Metadata{Name:id}
 	a:=Agent{ID:id,Protocol:"acp",Metadata:&meta,Reachability:"unreachable",ACP:&ACPBinding{Runtime:runtime,Cwd:cwd,ConfigHash:configHash(spec,cwd),Blocked:"session creation outcome unknown; operator reconciliation required"}}
 	b.mu.Lock()
