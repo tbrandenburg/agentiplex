@@ -30,9 +30,40 @@ Use one canonical host origin for each actual host; distinct DNS aliases
 cannot be identified reliably as one host. The capacity key uses the
 canonical origin and exact chat URI (even endpoint path aliases share it).
 This host demonstrated simultaneous independent chats in PR4a; other host
-implementations require equivalent evidence. Static persisted chat identities
-cannot be retargeted or omitted on restart. Remove an idle binding explicitly
-before registering a different one. Agentiplex never disposes the host chat.
+implementations require equivalent evidence. Persisted chat identities
+cannot be retargeted on restart. Remove an idle binding explicitly before
+registering a different one. Agentiplex never disposes the host chat.
+
+## Runtime registration
+
+An existing chat can also be bound while the daemon runs, even if no AHP
+agent was declared at startup:
+
+```sh
+agentiplex register reviewer ahp ws://127.0.0.1:8787/ahp --chat ahp-chat:/existing-reviewer-chat
+agentiplex register architect a2a http://127.0.0.1:8001   # or: register architect http://127.0.0.1:8001
+```
+
+Grammar: `register ID PROTOCOL BINDING [options]`. The two-argument form
+`register ID URL` is shorthand for `a2a` in the same parser. REST:
+`POST /api/v1/agents` with `{"id","protocol":"a2a","url"}` or
+`{"id","protocol":"ahp","host","chat"}` (`protocol` defaults to `a2a`; url
+and host/chat are mutually exclusive). Invalid combinations fail before any
+mutation. Registration uses the same operator authorization, canonical
+address check, real host/chat resolution and duplicate-ID safeguards as
+static declaration. The AHP adapter always exists, but origin allowlist,
+bearer credentials and CA are read at startup only; a non-loopback host
+needs them preconfigured (no secrets on the command line, no dynamic
+credential API) and is otherwise rejected. Delegated MCP registration stays
+A2A-only.
+
+On restart every persisted AHP binding, declared or dynamic, is revalidated
+(canonical host and chat, capacity key, transport policy) before workers
+recover; a failure aborts startup rather than dropping or retargeting
+work. A dynamic binding need not be redeclared. A static declaration is
+re-applied if identical and refused if it targets a different chat.
+`agents remove` of a dynamic binding persists across restarts (it is not
+recreated) and is refused while work or collections reference it.
 
 Existing CLI:
 

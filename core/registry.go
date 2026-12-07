@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/nats-io/nats.go"
+	"github.com/tbrandenburg/agentiplex/internal/adapters/ahp"
 	"github.com/tbrandenburg/agentiplex/internal/adapters/execution"
 	cat "github.com/tbrandenburg/agentiplex/internal/catalog"
 )
@@ -29,6 +30,21 @@ func (b *Bus) resolve(ctx context.Context, protocol,address string) (execution.A
 // Register retains the existing A2A registration entry point.
 func(b *Bus) Register(ctx context.Context,id,url string)(Agent,error){
 	return b.register(ctx,id,"a2a",url)
+}
+
+// RegisterBinding is the operator registration entry point: an A2A URL or an
+// existing AHP chat (host+chat). The binding parameters are mutually exclusive.
+func(b *Bus) RegisterBinding(ctx context.Context,id,protocol,url,host,chat string)(Agent,error){
+	switch protocol{
+	case "","a2a":
+		if url==""||host!=""||chat!=""{return Agent{},fmt.Errorf("%w: a2a requires only url",ErrInvalid)}
+		return b.register(ctx,id,"a2a",url)
+	case "ahp":
+		if host==""||chat==""||url!=""{return Agent{},fmt.Errorf("%w: ahp requires host and chat, not url",ErrInvalid)}
+		address,err:=ahp.Address(host,chat);if err!=nil{return Agent{},fmt.Errorf("%w: %v",ErrInvalid,err)}
+		return b.register(ctx,id,"ahp",address)
+	}
+	return Agent{},fmt.Errorf("%w: unsupported protocol %q",ErrInvalid,protocol)
 }
 
 func(b *Bus) register(ctx context.Context,id,protocol,address string)(Agent,error){
