@@ -18,6 +18,37 @@
 The current baseline is implemented; see [CI](CI.md) for executable acceptance.
 Later sections retain historical design context and proposed extensions.
 
+### Design mindset: enable without prescribing
+
+**Give agents the means to collaborate, not a prescribed way to collaborate.**
+As models become more capable, decisions made for them in advance can become
+constraints rather than assistance. [Freehand: The Bitter Lesson Comes to Agent
+Harnesses](https://arxiv.org/abs/2612.02442) (Zeng et al., 2026) explores this idea
+for individual agents: strong models benefit from greater control over strategy,
+execution and context in the reported experiments, while weaker models still
+benefit from guidance. Agentiplex adopts the related design hypothesis that
+multi-agent middleware should enable autonomous collaboration without anticipating
+how agents will choose to organize. The paper does not establish that this
+hypothesis holds for distributed teams.
+
+This mindset has practical implications for Agentiplex:
+
+- Provide composable primitives: discovery, durable messaging, shared state and
+  observable delivery outcomes. Let agents and their applications decide how to
+  delegate, communicate, coordinate and assess results.
+- Prefer explicit objectives and acceptance criteria over prescribed sequences
+  of steps. Workflows, roles and contracts remain available to applications
+  that need them, rather than becoming mandatory middleware policy.
+- Keep infrastructure guarantees distinct from reasoning decisions.
+  Authentication, permissions, capacity, durable delivery and explicit handling
+  of uncertain outcomes remain necessary regardless of model capability.
+
+When considering a new feature, ask whether it supplies a missing collaboration
+mechanism or makes a task-solving decision on an agent's behalf. Prefer the
+former unless a demonstrated need justifies otherwise. Better models should be
+able to use the same infrastructure more effectively without requiring the
+middleware to encode their collaboration strategies.
+
 ## 2. System context
 
 ![Agentiplex architecture](assets/architecture.svg)
