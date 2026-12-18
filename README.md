@@ -74,7 +74,8 @@ agentiplex state watch engineering
 - **Observe:** delivery receipts, agent health and a live dashboard.
 
 Agents own reasoning, models, tools and workspaces. Agentiplex owns the
-communication and persistence. See [collaboration primitives](docs/COLLABORATION.md).
+communication and persistence. See the [design mindset](docs/ARCH.md#design-mindset-enable-without-prescribing)
+and [collaboration primitives](docs/COLLABORATION.md).
 
 ## Quick start
 
