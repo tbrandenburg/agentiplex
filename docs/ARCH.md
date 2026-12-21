@@ -420,7 +420,7 @@ The direct and pool consumers permit a bounded window of 64 outstanding broker m
 
 ### PR #4 implementation refinement
 
-A read-only, embedded dashboard at /ui/ renders actual registry, collections, recent delivery summaries and retained/live SSE events. GET /api/v1/deliveries returns up to 100 top-level metadata-only summaries; detail lookup explicitly retrieves stored payloads. It uses a KV scan suitable for the small demonstrator, not a production index. The separate example driver starts six independent native A2A simulator processes and the daemon, executes a scripted requirement-review scenario, tests offline recovery across daemon restart and can substitute an operator-started real A2A Architect. The script is not a workflow engine. See [DEMO.md](DEMO.md).
+A read-only, embedded dashboard at /ui/ renders actual registry, collections, recent delivery summaries and retained/live SSE events. GET /api/v1/deliveries returns up to 100 top-level metadata-only summaries (including the stored authenticated `caller`, omitted for operator/local submissions); detail lookup explicitly retrieves stored payloads. It uses a KV scan suitable for the small demonstrator, not a production index. The separate example driver starts six independent native A2A simulator processes and the daemon, executes a scripted requirement-review scenario, tests offline recovery across daemon restart and can substitute an operator-started real A2A Architect. The script is not a workflow engine. See [DEMO.md](DEMO.md).
 
 ### PR #4 dashboard refinement
 

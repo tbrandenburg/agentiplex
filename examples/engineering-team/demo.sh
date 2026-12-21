@@ -250,7 +250,8 @@ review_checkpoint recovered
 echo "8. Verify live console data and durable event replay"
 html=$(http "$server/ui/")
 grep -q 'Agent collaboration console' <<<"$html"
-http "$server/api/v1/deliveries?limit=50" | jq -e 'length==7 and all(.[];.state=="completed") and all(.[];has("text")|not)' >/dev/null
+http "$server/api/v1/deliveries?limit=50" | jq -e 'length==7 and all(.[];.state=="completed") and all(.[];has("text")|not) and all(.[];has("caller")|not)' >/dev/null
+http "$server/api/v1/dashboard" | jq -e 'all(.deliveries[];has("caller")|not) and (.deliveries|length)==7' >/dev/null
 http "$server/api/v1/events" | jq -e 'length>0' >/dev/null
 if [[ -n "$review_dir" ]]; then
   wait "$record_pid"; pids[$record_index]=""
