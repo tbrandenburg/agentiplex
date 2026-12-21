@@ -80,4 +80,4 @@ before any task was submitted); no attempt of this table was rerun or dropped.
 
 The four blocked attempts each show a `pm` gateway exit with `provider.rate-limit` mid-collaboration (accepted work left
 unsettled; the harness does not replay). Their engineering outcome is therefore not demonstrated, so the free-provider limit
-(#116) prevents any conclusion about A versus B coordination. Deliveries are only counted from the A harness log. No cost/token data was available.
+(#116) prevents any conclusion about A versus B coordination. Deliveries are only counted from the A harness log. No cost/token data was available. The raw per-run records and logs of this campaign were not retained in the repository, so the table is reported evidence, not independently reproducible output.
