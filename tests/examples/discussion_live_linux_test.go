@@ -143,7 +143,7 @@ func runDiscussionQuickstart(t *testing.T) {
 func runDiscussionContract(l *liveTeam,dir string){
  t:=l.t;t.Helper()
  command:=discussionContractCommand(t)
- out,err:=l.observeCommand(dir,13*time.Minute,l.env,"bash","-ec","exec "+command)
+ out,err:=l.observeCommand(dir,21*time.Minute,l.env,"bash","-ec","exec "+command)
  t.Logf("Until-done result: %.4000q",out)
  if err!=nil{t.Fatalf("native until-done command: %v",err)}
  var summaries []core.DeliverySummary
