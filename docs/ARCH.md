@@ -316,58 +316,28 @@ Never treat declared sender names as principals: the server resolves the bearer 
 
 ## 9. Repository layout
 
-Target layout (create directories only when implementing their functionality):
+Current top-level layout (major directories only; see each directory for its files):
 
 ```text
 agentiplex/
-├── cmd/
-│   ├── agentiplex/main.go
-│   └── agentiplexd/main.go
-├── core/                      # Public Go library; unit tests beside code
-│   ├── bus.go
-│   ├── agent.go
-│   ├── registry.go
-│   ├── messaging.go
-│   ├── state.go
-│   └── config.go
+├── cmd/                  # agentiplex CLI, agentiplexd daemon
+├── core/                 # Public Go library; unit tests beside code
 ├── internal/
-│   ├── daemon/                # Composition and lifecycle
-│   ├── cli/                   # Remote CLI commands
-│   ├── api/                   # Admin HTTP and SSE
-│   ├── delivery/              # A2A delivery / recovery
-│   ├── nats/                  # Embedded/external broker, streams, KV
-│   ├── catalog/               # SDK integration
-│   ├── adapters/
-│   │   ├── a2a/               # Native A2A
-│   │   ├── acp/               # Managed ACP sessions
-│   │   ├── ahp/               # External AHP chats
-│   │   └── execution/         # Narrow execution contract
-│   ├── observability/         # Logging/events; metrics later
-│   └── dashboard/             # Embedded static UI (P1)
-├── deploy/
-│   ├── config.example.yaml
-│   ├── helm/
-│   │   ├── agentiplex/
-│   │   └── nats-values.yaml
-│   └── systemd/agentiplexd.service
-├── examples/
-│   ├── simulated-agents/
-│   └── engineering-team/
-├── tests/
-│   ├── integration/
-│   ├── interoperability/
-│   └── e2e/
-├── docs/
-│   ├── PRD.md
-│   ├── ARCH.md
-│   └── adr/                   # Add decisions as needed
-├── .github/workflows/
-├── Dockerfile
-├── Makefile
-├── go.mod
-├── go.sum
-├── README.md
-└── LICENSE
+│   ├── adapters/         # a2a, acp, ahp, execution, mcp
+│   ├── api/              # Admin HTTP and SSE
+│   ├── catalog/          # SDK integration
+│   ├── cli/              # Remote CLI commands
+│   ├── daemon/           # Composition and lifecycle
+│   ├── dashboard/        # Embedded static UI
+│   ├── nats/             # Embedded/external broker, streams, KV
+│   ├── security/         # Credentials, TLS, policy
+│   └── simagent/         # Simulated agent for provider-free tests
+├── deploy/               # config.example.yaml, helm/, systemd/
+├── examples/             # Operator-side examples; not part of the core
+├── tests/                # examples/, integration/, ahpinterop/, mixedactor/, distributedlab/
+├── docs/                 # PRD, ARCH, CI and topic documents
+├── scripts/  third_party/  .github/workflows/
+├── Dockerfile  Makefile  go.mod  go.sum  README.md  LICENSE
 ```
 
 The `core/` package exposes the small embeddable Go API and constructs built-in integrations. Its import path is `github.com/tbrandenburg/agentiplex/core` (previously `github.com/tbrandenburg/agentiplex`); existing Go consumers must update imports and package qualifiers. The module path and runtime protocols are unchanged. Keep shared implementation types in a leaf package if required to avoid import cycles; internal packages must not import `core` if `core` imports them. CLI calls the remote API, not embedded storage. Unit tests live beside code; integration/e2e tests use real broker/agents. No empty placeholders for future adapters. The native execution adapters live under `internal/adapters/{a2a,acp,ahp,execution}`. MCP is an existing collaboration entry point, not an outbound worker adapter.
@@ -420,7 +390,7 @@ The direct and pool consumers permit a bounded window of 64 outstanding broker m
 
 ### PR #4 implementation refinement
 
-A read-only, embedded dashboard at /ui/ renders actual registry, collections, recent delivery summaries and retained/live SSE events. GET /api/v1/deliveries returns up to 100 top-level metadata-only summaries; detail lookup explicitly retrieves stored payloads. It uses a KV scan suitable for the small demonstrator, not a production index. The separate example driver starts six independent native A2A simulator processes and the daemon, executes a scripted requirement-review scenario, tests offline recovery across daemon restart and can substitute an operator-started real A2A Architect. The script is not a workflow engine. See [DEMO.md](DEMO.md).
+A read-only, embedded dashboard at /ui/ renders actual registry, collections, recent delivery summaries and retained/live SSE events. GET /api/v1/deliveries returns up to 100 top-level metadata-only summaries (including the stored authenticated `caller`, omitted for operator/local submissions); detail lookup explicitly retrieves stored payloads. It uses a KV scan suitable for the small demonstrator, not a production index. The separate example driver starts six independent native A2A simulator processes and the daemon, executes a scripted requirement-review scenario, tests offline recovery across daemon restart and can substitute an operator-started real A2A Architect. The script is not a workflow engine. See [DEMO.md](DEMO.md).
 
 ### PR #4 dashboard refinement
 

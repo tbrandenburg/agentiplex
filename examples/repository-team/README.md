@@ -110,6 +110,11 @@ The real-model `contract` scenario in
 [Examples / Live / Repository engineering team](https://github.com/tbrandenburg/agentiplex/actions/workflows/repository-team-live.yaml)
 executes the native commands above and independently verifies the actual patch.
 
+### Repeated-run comparison
+
+To compare free collaboration with this contract mode over several fresh attempts, with per-run JSON records and a
+summary table, see the [repeat-run procedure](../contract-engineering/COMPARISON.md). Results are exploratory evidence only.
+
 ### Foundations and related work
 
 Here, contract-driven development means an operator-approved, persistent work

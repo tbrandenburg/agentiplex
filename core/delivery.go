@@ -112,6 +112,7 @@ type DeliverySummary struct {
 	State string `json:"state"`
 	ParentID string `json:"parentId,omitempty"`
 	AssignedAgent string `json:"assignedAgent,omitempty"`
+	Caller string `json:"caller,omitempty"` // stored authenticated agent ID; empty for operator/local submissions
 	Children []ChildDelivery `json:"children,omitempty"`
 	Attempts int `json:"attempts"`
 	UpdatedAt time.Time `json:"updatedAt"`
@@ -132,7 +133,7 @@ func (b *Bus) RecentDeliveries(limit int) ([]DeliverySummary,error){
 		kind:=d.Kind;if kind==""{kind="send"}
 		children:=make([]ChildDelivery,len(d.Children))
 		for i,c:=range d.Children{children[i]=ChildDelivery{ID:c.ID,Target:c.Target,State:c.State}}
-		out=append(out,DeliverySummary{ID:d.ID,Kind:kind,Target:d.Target,State:d.State,AssignedAgent:d.AssignedAgent,Children:children,Attempts:d.Attempts,UpdatedAt:d.UpdatedAt})
+		out=append(out,DeliverySummary{ID:d.ID,Kind:kind,Target:d.Target,State:d.State,AssignedAgent:d.AssignedAgent,Caller:d.Caller,Children:children,Attempts:d.Attempts,UpdatedAt:d.UpdatedAt})
 	}
 	sort.Slice(out,func(i,j int)bool{
 		if out[i].UpdatedAt.Equal(out[j].UpdatedAt){return out[i].ID<out[j].ID}

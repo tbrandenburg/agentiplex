@@ -49,7 +49,7 @@ func runDiscussionActors(l *liveTeam,dir string,authenticatedProtocol string) {
 	if err!=nil || !initialDiscussionActors(current){t.Fatal("invalid initial Markdown contract",err)}
 	revision:=initial.Revision
 	t.Logf("Initial living Markdown contract (revision %d):\n%s",revision,*initial.Value)
-	ctx,cancel:=context.WithTimeout(context.Background(),12*time.Minute);defer cancel()
+	ctx,cancel:=context.WithTimeout(context.Background(),20*time.Minute);defer cancel()
 	ready:=make(chan struct{},1)
 	updates:=make(chan core.StateEntry,32)
 	watchErr:=make(chan error,1)

@@ -178,6 +178,11 @@
                 "type": "plain"
               },
               {
+                "name": "caller",
+                "label": "Caller",
+                "type": "plain"
+              },
+              {
                 "name": "assignedAgent",
                 "label": "Assigned agent",
                 "type": "plain"
