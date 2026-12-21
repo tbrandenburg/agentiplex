@@ -68,8 +68,8 @@ func kiloProbe(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 	defer cancel()
 	client := &http.Client{
-		Timeout: 75 * time.Second,
-		Transport: &http.Transport{},
+		Timeout:       75 * time.Second,
+		Transport:     &http.Transport{},
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}
 	defer client.CloseIdleConnections()
@@ -84,12 +84,18 @@ func kiloProbe(t *testing.T) {
 		check(t, err)
 		if initial && resp.StatusCode == http.StatusTooManyRequests {
 			// Only bounded numeric diagnostics, never raw provider bodies or headers.
-			var diagnostic struct { Error struct { Code json.RawMessage } }
+			var diagnostic struct {
+				Error struct{ Code json.RawMessage }
+			}
 			_ = json.NewDecoder(io.LimitReader(resp.Body, 4096)).Decode(&diagnostic)
 			var code int
-			if json.Unmarshal(diagnostic.Error.Code, &code) == nil { t.Logf("Kilo rate-limit error code: %d", code) }
+			if json.Unmarshal(diagnostic.Error.Code, &code) == nil {
+				t.Logf("Kilo rate-limit error code: %d", code)
+			}
 			var seconds int
-			if _, err := fmt.Sscan(resp.Header.Get("Retry-After"), &seconds); err == nil && seconds >= 0 { t.Logf("Kilo Retry-After seconds: %d", seconds) }
+			if _, err := fmt.Sscan(resp.Header.Get("Retry-After"), &seconds); err == nil && seconds >= 0 {
+				t.Logf("Kilo Retry-After seconds: %d", seconds)
+			}
 			resp.Body.Close()
 			t.Skip("Kilo initial anonymous probe HTTP 429; live native execution not started")
 		}
@@ -102,14 +108,14 @@ func kiloProbe(t *testing.T) {
 	tools := []any{map[string]any{
 		"type": "function",
 		"function": map[string]any{
-			"name": "read_marker",
+			"name":        "read_marker",
 			"description": "Read the synthetic marker identified by key foundation.",
 			"parameters": map[string]any{
 				"type": "object",
 				"properties": map[string]any{
 					"key": map[string]any{"type": "string", "enum": []string{"foundation"}},
 				},
-				"required": []string{"key"},
+				"required":             []string{"key"},
 				"additionalProperties": false,
 			},
 		},

@@ -4,7 +4,7 @@ import "testing"
 
 func TestDeliveryStateClassification(t *testing.T) {
 	for _, tc := range []struct {
-		state string
+		state                        string
 		terminal, pending, aggregate bool
 	}{
 		{"preparing", false, true, false},

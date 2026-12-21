@@ -191,7 +191,9 @@ func verifyDiscussion(deliveries []core.Delivery, notes []core.Note, verdict, pr
 	for _, n := range notes {
 		if n.Key != "" && !n.At.IsZero() && strings.TrimSpace(n.Text) != "" {
 			persisted[n.Topic] = true
-			if strings.Contains(printedNotes, "["+n.Topic+"] ") { topics[n.Topic] = true }
+			if strings.Contains(printedNotes, "["+n.Topic+"] ") {
+				topics[n.Topic] = true
+			}
 		}
 	}
 	for _, role := range discussionRoles {
@@ -210,11 +212,11 @@ func TestVerifyDiscussionEvidence(t *testing.T) {
 	deliveries := []core.Delivery{
 		{ID: "lead-id", Target: "lead", Text: discussionTopic, State: "completed", Result: result},
 		{ID: "expert-id", Target: "expert", Text: discussionTopic, State: "completed", Result: result},
-		{ID: "critic-id", Target: "critic", Text: "Review: "+discussionTopic, State: "completed", Result: result},
+		{ID: "critic-id", Target: "critic", Text: "Review: " + discussionTopic, State: "completed", Result: result},
 	}
 	var notes []core.Note
 	for _, role := range discussionRoles {
-		notes = append(notes, core.Note{Key: "note-"+role, Topic: role, Text: "finding", At: time.Now()})
+		notes = append(notes, core.Note{Key: "note-" + role, Topic: role, Text: "finding", At: time.Now()})
 	}
 	verdict := "lead: completed (lead-id)\n\nReasoned verdict"
 	printed := "[lead] local\nfinding\n[expert] local\nfinding\n[critic] local\nfinding"
@@ -223,16 +225,16 @@ func TestVerifyDiscussionEvidence(t *testing.T) {
 	}
 	for _, tc := range []struct {
 		name string
-		d []core.Delivery
-		n []core.Note
+		d    []core.Delivery
+		n    []core.Note
 		v, p string
 	}{
 		{"missing worker", deliveries[:2], notes, verdict, printed},
 		{"missing notes", deliveries, notes[:2], verdict, printed},
 		{"missing verdict", deliveries, notes, "lead: completed (lead-id)", printed},
 		{"missing printed notes", deliveries, notes, verdict, "[expert] local"},
-		{"failed worker", append(append([]core.Delivery(nil), deliveries[:2]...), core.Delivery{ID:"critic-id",Target:"critic",State:"failed",Result:result}), notes, verdict, printed},
-		{"wrong topic", append(append([]core.Delivery(nil), deliveries[:2]...), core.Delivery{ID:"critic-id",Target:"critic",Text:"other topic",State:"completed",Result:result}), notes, verdict, printed},
+		{"failed worker", append(append([]core.Delivery(nil), deliveries[:2]...), core.Delivery{ID: "critic-id", Target: "critic", State: "failed", Result: result}), notes, verdict, printed},
+		{"wrong topic", append(append([]core.Delivery(nil), deliveries[:2]...), core.Delivery{ID: "critic-id", Target: "critic", Text: "other topic", State: "completed", Result: result}), notes, verdict, printed},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if err := verifyDiscussion(tc.d, tc.n, tc.v, tc.p); err == nil {

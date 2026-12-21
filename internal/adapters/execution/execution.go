@@ -14,30 +14,30 @@ var ErrLost = errors.New("execution lost")
 
 // Metadata is the small discovery projection shared by all agents.
 type Metadata struct {
-	Name string `json:"name"`
-	Description string `json:"description"`
-	Skills []Skill `json:"skills,omitempty"`
+	Name        string  `json:"name"`
+	Description string  `json:"description"`
+	Skills      []Skill `json:"skills,omitempty"`
 }
 
 type Skill struct {
-	ID string `json:"id"`
-	Name string `json:"name"`
+	ID   string   `json:"id"`
+	Name string   `json:"name"`
 	Tags []string `json:"tags,omitempty"`
 }
 
 // AgentInfo carries a resolved target and optional native registration document.
 type AgentInfo struct {
-	Address string
-	Target string
+	Address  string
+	Target   string
 	Metadata Metadata
-	Native json.RawMessage
+	Native   json.RawMessage
 }
 
 type Request struct {
-	Target string
-	ID     string
-	Text   string
-	TaskID string // nonempty only for a native same-task continuation
+	Target    string
+	ID        string
+	Text      string
+	TaskID    string // nonempty only for a native same-task continuation
 	ContextID string
 }
 

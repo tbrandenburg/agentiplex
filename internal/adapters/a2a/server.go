@@ -85,34 +85,34 @@ func PublicURL(configured, listen string) (string, error) {
 func Card(publicURL string) *proto.AgentCard {
 	return &proto.AgentCard{
 		Name: "Agentiplex", Description: "Durable agent collaboration: direct send, group broadcast and pool dispatch",
-		Version: "0.1.0",
+		Version:             "0.1.0",
 		SupportedInterfaces: []*proto.AgentInterface{proto.NewAgentInterface(publicURL+IngressPath, proto.TransportProtocolJSONRPC)},
-		DefaultInputModes: []string{"application/json"},
-		DefaultOutputModes: []string{"application/json"},
+		DefaultInputModes:   []string{"application/json"},
+		DefaultOutputModes:  []string{"application/json"},
 		Skills: []proto.AgentSkill{{
 			ID: "send", Name: "Direct send",
 			Description: "Submit one data part with operation=send, target=registered agent ID and text=prompt; inspect the returned task via GetTask.",
-			Tags: []string{"messaging", "collaboration", "durable-delivery"},
-			Examples: []string{`{"operation":"send","target":"architect","text":"Review requirement 42"}`},
-		},{
-			ID:"broadcast",Name:"Group broadcast",
-			Description:"Deliver one text request to every member of a configured group. Inspect child delivery status using GetTask.",
-			Tags:[]string{"messaging","broadcast","collaboration"},
-			Examples:[]string{`{"operation":"broadcast","target":"engineering","text":"Contract updated"}`},
-		},{
-			ID:"dispatch",Name:"Pool dispatch",
-			Description:"Deliver one text request to one eligible member of a configured pool; inspect assignment and result using GetTask.",
-			Tags:[]string{"messaging","pool","collaboration"},
-			Examples:[]string{`{"operation":"dispatch","target":"testers","text":"Verify requirement 42"}`},
+			Tags:        []string{"messaging", "collaboration", "durable-delivery"},
+			Examples:    []string{`{"operation":"send","target":"architect","text":"Review requirement 42"}`},
+		}, {
+			ID: "broadcast", Name: "Group broadcast",
+			Description: "Deliver one text request to every member of a configured group. Inspect child delivery status using GetTask.",
+			Tags:        []string{"messaging", "broadcast", "collaboration"},
+			Examples:    []string{`{"operation":"broadcast","target":"engineering","text":"Contract updated"}`},
+		}, {
+			ID: "dispatch", Name: "Pool dispatch",
+			Description: "Deliver one text request to one eligible member of a configured pool; inspect assignment and result using GetTask.",
+			Tags:        []string{"messaging", "pool", "collaboration"},
+			Examples:    []string{`{"operation":"dispatch","target":"testers","text":"Verify requirement 42"}`},
 		}},
 	}
 }
 
 func Mount(mux *http.ServeMux, service Ingress, publicURL string, secured ...bool) {
-	card:=Card(publicURL)
-	if len(secured)>0&&secured[0]{
-		card.SecuritySchemes=proto.NamedSecuritySchemes{"bearer":proto.HTTPAuthSecurityScheme{Scheme:"Bearer",Description:"Per-agent or operator credential provisioned out of band"}}
-		card.SecurityRequirements=proto.SecurityRequirementsOptions{{"bearer":{}}}
+	card := Card(publicURL)
+	if len(secured) > 0 && secured[0] {
+		card.SecuritySchemes = proto.NamedSecuritySchemes{"bearer": proto.HTTPAuthSecurityScheme{Scheme: "Bearer", Description: "Per-agent or operator credential provisioned out of band"}}
+		card.SecurityRequirements = proto.SecurityRequirementsOptions{{"bearer": {}}}
 	}
 	mux.Handle("GET "+AgentCardPath, a2asrv.NewStaticAgentCardHandler(card))
 	handler := a2asrv.NewJSONRPCHandler(&requestHandler{Ingress: service})

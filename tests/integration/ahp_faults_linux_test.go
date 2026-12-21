@@ -33,23 +33,23 @@ import (
 )
 
 type ahpFault struct {
-	mode string
-	dispatched atomic.Int32
+	mode         string
+	dispatched   atomic.Int32
 	blockObserve atomic.Bool
-	blocked atomic.Int32
-	echo chan string
+	blocked      atomic.Int32
+	echo         chan string
 }
 
 type ahpFaultMessage struct {
 	Method string `json:"method"`
 	Params struct {
-		Channel string `json:"channel"`
+		Channel         string  `json:"channel"`
 		RejectionReason *string `json:"rejectionReason"`
-		Origin *struct {
+		Origin          *struct {
 			ClientID string `json:"clientId"`
 		} `json:"origin"`
 		Action struct {
-			Type string `json:"type"`
+			Type   string `json:"type"`
 			TurnID string `json:"turnId"`
 		} `json:"action"`
 	} `json:"params"`
@@ -159,9 +159,9 @@ func wrongAHPHostnameServer(t *testing.T, hits *atomic.Int32) *httptest.Server {
 	}
 	template := &x509.Certificate{
 		SerialNumber: big.NewInt(1),
-		NotBefore: time.Now().Add(-time.Hour), NotAfter: time.Now().Add(time.Hour),
+		NotBefore:    time.Now().Add(-time.Hour), NotAfter: time.Now().Add(time.Hour),
 		DNSNames: []string{"wrong.invalid"}, IsCA: true, BasicConstraintsValid: true,
-		KeyUsage: x509.KeyUsageDigitalSignature | x509.KeyUsageCertSign,
+		KeyUsage:    x509.KeyUsageDigitalSignature | x509.KeyUsageCertSign,
 		ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
 	}
 	raw, err := x509.CreateCertificate(rand.Reader, template, template, &key.PublicKey, key)
@@ -272,12 +272,12 @@ func TestDaemonNativeAHPFaults(t *testing.T) {
 	beforeAuth, beforeUnauth := authorized.Load(), unauthorized.Load()
 	for _, tc := range []struct {
 		name, endpoint, caFile string
-		files map[string]string
+		files                  map[string]string
 	}{
 		{"missing CA", wss, "", credentials},
 		{"missing bearer", wss, ca, nil},
 		{"wrong bearer", wss, ca, map[string]string{origin: wrongTokenPath}},
-		{"cross-origin redirect", strings.TrimSuffix(wss, "/ahp")+"/redirect", ca, credentials},
+		{"cross-origin redirect", strings.TrimSuffix(wss, "/ahp") + "/redirect", ca, credentials},
 	} {
 		if err := resolve(tc.endpoint, tc.caFile, tc.files); err == nil || strings.Contains(err.Error(), token) {
 			t.Fatalf("%s did not fail safely", tc.name)
@@ -302,8 +302,8 @@ func TestDaemonNativeAHPFaults(t *testing.T) {
 	remoteOrigin := "https://remote.invalid"
 	for _, tc := range []struct {
 		allowed []string
-		files map[string]string
-		want bool
+		files   map[string]string
+		want    bool
 	}{
 		{nil, nil, false},
 		{[]string{remoteOrigin}, nil, false},
@@ -344,7 +344,7 @@ func TestDaemonNativeAHPFaults(t *testing.T) {
 		t.Helper()
 		var d core.Delivery
 		if code := call(t, "POST", api+"/api/v1/messages", map[string]string{
-			"target": name, "text": prompt(name), "idempotencyKey": "fault-"+name,
+			"target": name, "text": prompt(name), "idempotencyKey": "fault-" + name,
 		}, &d); code != 202 || d.ID == "" {
 			t.Fatalf("admission %s: %d %+v", name, code, d)
 		}
