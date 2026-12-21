@@ -85,3 +85,9 @@ allowlisted note topic/attempt/outcome counters. It does not publish notes,
 modify tool responses, record arguments or reasoning, or infer actor identity
 from a topic. This diagnostic separates absent calls from observed tool errors;
 acceptance still requires the original durable notes and workspace checks.
+
+## Repeated-run comparison (manual)
+
+The free-versus-contract repeat-run procedure ([COMPARISON.md](../examples/contract-engineering/COMPARISON.md)) is manual
+and not a required gate. Only its aggregation helper has provider-free tests (`TestRunSummary*` in `tests/examples`,
+run by `make examples-check` and the required Checks workflow); live outcomes are evidence, not CI results.

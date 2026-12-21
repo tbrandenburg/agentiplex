@@ -149,3 +149,5 @@ The objective must exactly match the approved contract. Stop foreground processe
 ## Reproducibility
 
 Use [REPORT.md](REPORT.md) for each trial, retaining failed starts as well as successes. Compare repeated identical objectives first, then representative bug fixes, features, documentation and refactors in other repositories. Freeze the contract and runtime across the initial campaign. Record engineering outcome and methodological compliance separately; one successful run is not proof of reliable contract fulfilment. Do not force rework or retrospectively repair evidence. See [EXPERIMENTS.md](EXPERIMENTS.md).
+
+For a bounded A/B comparison of free versus contract-driven repository-team runs, see [COMPARISON.md](COMPARISON.md).
