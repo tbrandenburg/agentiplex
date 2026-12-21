@@ -17,6 +17,19 @@ The Actions sidebar uses the following categories. Workflow filenames and existi
 
 Use `Examples / Live / <scenario>` for example workflows. Deterministic regressions remain mandatory in Checks or their dedicated workflow, never behind model availability. Do not rename required status contexts (including Checks / test) without coordinating repository protection rules.
 
+## Merge gates and live evidence
+
+Only the deterministic, provider-free jobs (Checks and the dedicated deterministic workflows) gate merges. Live-inference jobs are evidence: a red live job must be triaged (infrastructure, provider or model), and a `NOT VERIFIED (model-noncompliance)` skip is reported as NOT VERIFIED, never as live acceptance.
+
+When a live test fails because the free model did not follow instructions although Agentiplex demonstrably worked, the verifier returns an `agentMiss` (`tests/examples/model_outcome_test.go`). `liveTeam.finish` collects the failure diagnostics once and, only if the product is proven healthy, prints `NOT VERIFIED (model-noncompliance): <reason>` plus a `::warning title=NOT VERIFIED::` annotation (and a `$GITHUB_STEP_SUMMARY` entry), exports the diagnostics, and skips the test so the job exits 0 as SKIP. The live workflows upload the diagnostics artifact on `always()` (no file is not an error), so NOT VERIFIED runs keep their evidence.
+
+- Qualifies (content-level misses only): missing or empty notes, findings or evidence content; missing implementer, reviewer or worker results; the agents rewriting the guarded objective or checklist value; a contract the model never resolved (no resolution or fewer than two turns); invalid agent-written JSON or Markdown contract; an actor-owned contract stall at the observer deadline or an ownership violation; a produced patch or README that fails the scenario's checks, including an independent `go test` failing with exit 1 and a `--- FAIL` line; an until-done CLI exit with the durable delivery `input-required` and `continuation deadline exhausted`.
+- Healthy product required (positive evidence): at least one delivery, every delivery `completed`, with only two exceptions: an exhausted until-done root that has at least one completed turn, and at most one delivery `accepted` whose downstream task is still `working` (slow runtime). Any queued, submitted, canceled, rejected, failed, uncertain, auth-required or lost delivery, an exited ready process, a gateway retirement diagnostic, ACP/gateway error detail or a diagnostics collection error keeps the failure hard.
+- Always hard, even next to a model miss: delivery count, ID, duplicate, extra-activation and outstanding-work invariants; until-done record shape (target, text, options, empty result); CLI output checks such as the printed verdict; transport, HTTP and state-lookup errors (only a never-written state, HTTP 404, counts as an omission); deleted state, revision-only changes and revision regressions; watcher stream errors and the missing-checkpoint timeout; verification-command infrastructure errors (timeouts, missing toolchain, download failures); readiness, registration and reattachment checks; the ACP and distributed live tests (no diagnostics context); all provider-free tests.
+- Provider quota/rate-limit handling is separate and unchanged.
+
+To re-run, use the workflow's manual trigger or the local command in its job (for example `go test -count=1 -v ./tests/examples -run '^TestLiveTeam$' -args -live discussion`); runs use fresh disposable state.
+
 ## Contract verification
 
 `make contract-check` exercises native until-done lifecycle tests with the real embedded broker and deterministic A2A agents, independent of model availability.

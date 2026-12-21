@@ -141,3 +141,7 @@ go test -count=1 -v -timeout 50m ./tests/examples -run '^TestLiveTeam$' -args -l
 Ordinary `make check` remains provider-free. CI records bounded output and
 delivery/notes summaries; private process logs stay in the test run directory.
 A red badge is a failed live acceptance run, not necessarily a middleware bug.
+A skip reporting `NOT VERIFIED (model-noncompliance)` means the model missed the
+instructions while the product was proven healthy; it is not acceptance, and its
+diagnostics artifact is still uploaded
+(see [CI](../../docs/CI.md#merge-gates-and-live-evidence)).

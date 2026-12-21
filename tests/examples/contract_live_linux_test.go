@@ -45,7 +45,7 @@ func (l *liveTeam) contract(ws,base string,seconds int) {
   l.t.Helper()
   out,err:=l.observeCommand(l.example,deadline,env,"bash","-ec","exec "+command)
   l.t.Log(string(out))
-  if err!=nil{l.t.Fatalf("native contract command failed: %v",err)}
+  if err!=nil{l.finish(fmt.Errorf("native contract command failed: %w",l.untilDoneOutcome(err)))}
  }
  run(lines[0],30*time.Second);run(lines[1],30*time.Second)
  initial:=teamCLI[teamState](l,"state","get","repository","objective")
@@ -75,10 +75,14 @@ func (l *liveTeam) contract(ws,base string,seconds int) {
     if err=json.Unmarshal([]byte(strings.TrimPrefix(sc.Text(),"data: ")),&ev);err!=nil{resp.Body.Close();watchErr<-err;return}
     if ev.Operation=="ready"{select{case ready<-struct{}{}:default:};continue}
     if ev.Entry==nil{continue}
-    if ev.Entry.Key=="objective"&&(ev.Entry.Value==nil||*ev.Entry.Value!=initial.Value||ev.Entry.Revision!=initial.Revision){resp.Body.Close();watchErr<-fmt.Errorf("approved objective changed");return}
+    if ev.Entry.Key=="objective"{
+     if err=guardedDrift(ev.Entry.Value,ev.Entry.Revision,initial.Value,initial.Revision);err!=nil{resp.Body.Close();watchErr<-err;return}
+     continue
+    }
     if ev.Entry.Key!="contract"{continue}
     var progress liveContract
-    if ev.Entry.Value==nil||json.Unmarshal([]byte(*ev.Entry.Value),&progress)!=nil||!sameContractShape(approved,progress){resp.Body.Close();watchErr<-fmt.Errorf("approved checklist changed");return}
+    if ev.Entry.Value==nil{resp.Body.Close();watchErr<-fmt.Errorf("approved checklist deleted");return}
+    if json.Unmarshal([]byte(*ev.Entry.Value),&progress)!=nil||!sameContractShape(approved,progress){resp.Body.Close();watchErr<-agentMiss("approved checklist changed");return}
     p:=progress.Criteria
     if p[0].Status=="verified"&&p[0].Delivery!=""&&p[0].Evidence!=""&&p[1].Status=="pending"&&p[2].Status=="rework"&&p[2].Evidence!=""&&p[3].Status=="pending"{
      select{case checkpoints<-ev.Entry.UpdatedAt:default:}
@@ -92,18 +96,18 @@ func (l *liveTeam) contract(ws,base string,seconds int) {
  }()
  select{case <-ready:case e:=<-watchErr:l.t.Fatal(e);case <-time.After(15*time.Second):l.t.Fatal("state watch not ready")}
  run(lines[2],time.Duration(seconds)*time.Second+30*time.Second)
- select{case e:=<-watchErr:l.t.Fatal(e);default:}
+ select{case e:=<-watchErr:l.finish(e);default:}
  var checkpoint time.Time
- select{case checkpoint=<-checkpoints:case e:=<-watchErr:l.t.Fatal(e);case <-time.After(5*time.Second):l.t.Fatal("missing observed failed-check checkpoint")}
+ select{case checkpoint=<-checkpoints:case e:=<-watchErr:l.finish(e);case <-time.After(5*time.Second):l.t.Fatal("missing observed failed-check checkpoint")}
  final:=teamCLI[teamState](l,"state","get","repository","objective")
- if initial!=final{l.t.Fatal("approved objective changed")}
+ if initial!=final{l.finish(guardedDrift(&final.Value,final.Revision,initial.Value,initial.Revision))}
  checklist=teamCLI[teamState](l,"state","get","repository","contract")
  var contract liveContract
- if json.Unmarshal([]byte(checklist.Value),&contract)!=nil||!sameContractShape(approved,contract)||contract.Blocker!=""{l.t.Fatal("invalid final contract")}
+ if json.Unmarshal([]byte(checklist.Value),&contract)!=nil||!sameContractShape(approved,contract)||contract.Blocker!=""{l.miss("invalid final contract")}
  ids:=map[string]bool{}
  evidence:=map[string]core.Delivery{}
  for _,item:=range contract.Criteria{
-  if item.Status!="verified"||item.Evidence==""||ids[item.Delivery]{l.t.Fatal("missing distinct criterion evidence",item.ID)}
+  if item.Status!="verified"||item.Evidence==""||ids[item.Delivery]{l.miss("missing distinct criterion evidence %s",item.ID)}
   ids[item.Delivery]=true
   l.t.Logf("Verify contract criterion %s: owner=%s delivery=%q",item.ID,item.Owner,boundedDiagnostic(item.Delivery,128))
   d:=teamCLI[core.Delivery](l,"messages","status",item.Delivery)
@@ -119,7 +123,8 @@ func (l *liveTeam) contract(ws,base string,seconds int) {
   if d.Kind=="until-done"{if root.ID!=""{l.t.Fatal("multiple logical requests")};root=d;continue}
   if d.Target=="pm"{l.t.Fatal("unexpected PM activation",d.ID)}
  }
- if root.Target!="pm"||root.Text!=initial.Value||root.Follow==nil||len(root.Follow.Turns)<2||root.Follow.Options.NudgeSeconds!=0||root.Follow.Resolution==nil||root.Follow.Resolution.Outcome!="done"||len(root.Result)==0{l.t.Fatal("native continuation did not explicitly resolve across turns")}
+ if root.Target!="pm"||root.Text!=initial.Value||root.Follow==nil||root.Follow.Options.NudgeSeconds!=0||len(root.Result)==0{l.t.Fatal("invalid native until-done record")}
+ if followUnresolved(root){l.miss("native continuation did not explicitly resolve across turns")}
  turns:=map[string]bool{}
  var first core.Delivery
  for i,id:=range root.Follow.Turns{
@@ -128,8 +133,8 @@ func (l *liveTeam) contract(ws,base string,seconds int) {
   turns[id]=true
   if i==0{first=d}
  }
- if checkpoint.After(first.UpdatedAt)||evidence["baseline"].UpdatedAt.After(first.UpdatedAt)||!evidence["implementation"].UpdatedAt.After(first.UpdatedAt){l.t.Fatal("repair occurred before initial verification checkpoint")}
- if err:=verifyTeamWorkspace(ws,base,"defect");err!=nil{l.t.Fatal(err)}
+ if checkpoint.After(first.UpdatedAt)||evidence["baseline"].UpdatedAt.After(first.UpdatedAt)||!evidence["implementation"].UpdatedAt.After(first.UpdatedAt){l.miss("repair occurred before initial verification checkpoint")}
+ if err:=verifyTeamWorkspace(ws,base,"defect");err!=nil{l.finish(err)}
  // Reattach by repeating exactly the same submission, including the limits.
  run(lines[2],30*time.Second)
  var after []core.DeliverySummary

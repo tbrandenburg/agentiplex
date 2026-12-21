@@ -55,23 +55,23 @@ func verifyTeamEvidence(root teamDelivery, deliveries []teamDelivery, state []te
 		if d.ID != root.ID && d.hasResult() { workers[d.recipient()] = true }
 	}
 	if scenario == "autonomous" {
-		if !workers["architect"] { return errors.New("missing independent real worker result") }
+		if !workers["architect"] { return agentMiss("missing independent real worker result") }
 		var pm, architect bool
 		for _, s := range state {
 			if s.Revision == 0 || s.Value == "" { continue }
 			pm = pm || s.Key == "pm"
 			architect = architect || s.Key == "architect" || strings.HasPrefix(s.Key, "note-architect-")
 		}
-		if !pm || !architect { return errors.New("missing PM or real worker shared-state evidence") }
+		if !pm || !architect { return agentMiss("missing PM or real worker shared-state evidence") }
 		return nil
 	}
 	if !workers["developer"] || (!workers["tester"] && !workers["quality"]) {
-		return errors.New("missing implementer or independent reviewer")
+		return agentMiss("missing implementer or independent reviewer")
 	}
-	original := false
+	original, valueSame := false, false
 	notes := map[string]bool{}
 	for _, s := range state {
-		if s.Key == "objective" && s.Value == objective && s.Revision == revision && revision > 0 { original = true }
+		if s.Key == "objective" && s.Value == objective { valueSame = true; original = original || s.Revision == revision && revision > 0 }
 		if s.Revision == 0 { continue }
 		for _, role := range []string{"pm", "developer", "tester", "quality"} {
 			if !strings.HasPrefix(s.Key, "note-"+role+"-") { continue }
@@ -79,7 +79,10 @@ func verifyTeamEvidence(root teamDelivery, deliveries []teamDelivery, state []te
 			if json.Unmarshal([]byte(s.Value), &n) == nil && strings.TrimSpace(n.Text) != "" { notes[role] = true }
 		}
 	}
-	if !original { return errors.New("original shared objective missing, altered or rewritten") }
+	if !original {
+		if !valueSame { return agentMiss("original shared objective missing, altered or rewritten") }
+		return errors.New("original shared objective missing, altered or rewritten")
+	}
 	var missing []string
 	for _, role := range []string{"pm", "developer"} {
 		if !notes[role] { missing = append(missing, role) }
@@ -88,10 +91,10 @@ func verifyTeamEvidence(root teamDelivery, deliveries []teamDelivery, state []te
 		missing = append(missing, "tester or quality")
 	}
 	if len(missing)>0 {
-		return fmt.Errorf("missing required repository notes: %s (completed workers: %s; observed notes: %s)",strings.Join(missing,", "),strings.Join(sortedTeamIDs(workers),","),strings.Join(sortedTeamIDs(notes),","))
+		return agentMiss("missing required repository notes: %s (completed workers: %s; observed notes: %s)",strings.Join(missing,", "),strings.Join(sortedTeamIDs(workers),","),strings.Join(sortedTeamIDs(notes),","))
 	}
 	if scenario == "integration" && !(workers["tester"] && workers["quality"] && notes["tester"] && notes["quality"]) {
-		return errors.New("integration requires independent tester and quality findings")
+		return agentMiss("integration requires independent tester and quality findings")
 	}
 	return nil
 }
@@ -167,7 +170,10 @@ func verifyTeamCommand(dir string, timeout time.Duration, env []string, name str
 	before, err := teamSnapshot(dir)
 	if err != nil { return err }
 	out, err := commandOutput(dir, timeout, env, name, args...)
-	if err != nil { return fmt.Errorf("verification command failed: %w: %s",err,out) }
+	if err != nil {
+		if testFailed(err,out) { return agentMiss("verification command failed: %w: %s",err,out) }
+		return fmt.Errorf("verification command failed: %w: %s",err,out)
+	}
 	after, err := teamSnapshot(dir)
 	if err != nil { return err }
 	if after != before { return errors.New("verification command changed Git-visible state") }
@@ -191,7 +197,7 @@ func verifyTeamWorkspace(dir, base, scenario string) error {
 	require := func(want string,args ...string) error {
 		out, err := gitTeam(dir,args...)
 		if err != nil { return err }
-		if out != want { return fmt.Errorf("git %s: unexpected repository state", args[0]) }
+		if out != want { return agentMiss("git %s: unexpected repository state", args[0]) }
 		return nil
 	}
 	wanted := "calc.go"
@@ -203,11 +209,11 @@ func verifyTeamWorkspace(dir, base, scenario string) error {
 		line, err := gitTeam(dir,"rev-list","--parents","-n","1","HEAD")
 		if err != nil { return err }
 		parents := strings.Fields(line)
-		if len(parents)!=3 || parents[1]!=base || parents[2]==base { return errors.New("expected a genuine two-parent merge into original main") }
+		if len(parents)!=3 || parents[1]!=base || parents[2]==base { return agentMiss("expected a genuine two-parent merge into original main") }
 		candidate := parents[2]
 		branches, err := gitTeam(dir,"for-each-ref","--points-at="+candidate,"--format=%(refname:short)","refs/heads")
 		if err != nil { return err }
-		if branches=="" { return errors.New("retained candidate branch missing") }
+		if branches=="" { return agentMiss("retained candidate branch missing") }
 		if err := require(base,"merge-base",base,candidate); err != nil { return err }
 		if err := require("","diff","--name-only",candidate,"HEAD"); err != nil { return err }
 		if err := require(wanted,"diff","--name-only",base,candidate); err != nil { return err }
@@ -221,12 +227,12 @@ func verifyTeamWorkspace(dir, base, scenario string) error {
 	}
 	if err := require(wanted,"diff","--name-only",base); err != nil { return err }
 	info, err := os.Lstat(filepath.Join(dir,wanted))
-	if err != nil || !info.Mode().IsRegular() { return errors.New("changed file must be regular") }
+	if err != nil || !info.Mode().IsRegular() { return agentMiss("changed file must be regular") }
 	if scenario == "docs" {
 		raw, err := os.ReadFile(filepath.Join(dir,wanted))
 		if err != nil { return err }
 		if string(raw)!=strings.Replace(brokenReadme,"docs/missing.md","docs/usage.md",1) && string(raw)!=strings.Replace(brokenReadme,"docs/missing.md","./docs/usage.md",1) {
-			return errors.New("README link not repaired while preserving unrelated content")
+			return agentMiss("README link not repaired while preserving unrelated content")
 		}
 		return nil
 	}
@@ -242,7 +248,10 @@ func verifyTeamWorkspace(dir, base, scenario string) error {
 		if err := os.WriteFile(filepath.Join(tmp,name),[]byte(content),0600); err != nil { return err }
 	}
 	out, err := commandOutput(tmp,90*time.Second,fixtureEnv(),"go","test","-count=1","./...")
-	if err != nil { return fmt.Errorf("independent test failed: %w: %s",err,out) }
+	if err != nil {
+		if testFailed(err,out) { return agentMiss("independent test failed: %w: %s",err,out) }
+		return fmt.Errorf("independent test failed: %w: %s",err,out)
+	}
 	return nil
 }
 
