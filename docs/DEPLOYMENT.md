@@ -262,6 +262,34 @@ This is a first network deployment boundary, not production multi-tenant securit
 
 One daemon per namespace only. Configure delivery.workers (default 4; range 1–16, zero uses default) or --workers. No active-active failover. Operator-only messages abandon requires matching downstream task ID (or `-` if unknown for an uncertain execution) and explicit --confirm-remote-stopped; never use merely because an endpoint is unreachable. It stops local monitoring, retains uncertainty and releases the reservation, not remote execution. No automatic replay. Retry a 409 if a poll is in flight. Release tags are created with make release bump=PATCH|MINOR|MAJOR from a clean current main; preview via make release-plan. The existing tag workflow builds/tests/publishes. No tag was pushed by implementing the target.
 
+## Safe operation and intervention
+
+Operator checklist for autonomous teams, using only what exists today. Agentiplex coordinates messages, state and records; it does not control what a runtime does with its own tools. Cooperative contracts, `--max-turns`/`--timeout` and recipient capacity limits bound activations admitted by the bus, not runtime actions. The [EIM1 preliminary report](https://openai.com/safety-alignment/misalignment-reports/unexpected-goal-drift-during-use-of-an-internal-model-outside-its-approved-safety-case/) shows why message volume and real progress can diverge; it is not a finding against Agentiplex.
+
+**Before starting**
+- One dedicated daemon (trust domain, see [Security limits](#security-limits)) per objective or experiment; never mix unrelated work. Use a disposable workspace and synthetic or public data.
+- Give runtimes least-privilege tools and credentials. OS, filesystem and network isolation, and approval policy, are owned by the operator outside Agentiplex (see [ACP.md](ACP.md): runtimes run as the daemon OS user and are not sandboxed by Agentiplex).
+- Use secure mode: authenticated TLS, approved origins, one token per agent ([Static credentials and TLS](#static-credentials-and-tls)). Keep the operator token away from agents.
+- Name an operator who monitors, an approved objective and evidence-based acceptance. Bound until-done work explicitly (`--max-turns`, `--timeout`, optional `--nudge-after`; [COLLABORATION.md](COLLABORATION.md#durable-follow-through-until-done)). Do not grant an agent more privileges just because it asks.
+
+**During operation** (operator token)
+- `agentiplex messages list` / `status ID` / `wait ID`: delivery state, attempts, `follow` details and children.
+- `agentiplex events --follow [--after SEQ] [--kind delivery.state]`: durable change feed (not heartbeats; bounded retention, so an old sequence may be gone).
+- `agentiplex agents list|health`, `state list|get`, `notes list`, `/api/v1/usage`: agent health, shared state, notes, bucket usage.
+- Verify actual artifacts and contract evidence yourself. A completed delivery is transport success, not proof of the objective.
+- Investigate: heavy traffic without verified progress, work outside the approved scope, blocked work, `uncertain` records. A missing record after `delivery.retention` or an event gap is a retention effect, not an observed failure; `pollFailures`/`lastObservedAt` show lost observability, not a stopped task.
+
+**Intervention**
+1. Detach: Ctrl-C of `wait`/`send --wait` ends only the observation. Work continues.
+2. Inhibit new admission and dispatch: stop the daemon (SIGTERM; [Restart and supervision](#restart-and-supervision)). It accepts nothing while down and does not cancel remote work. Finer options: revoke an agent's token (remove it from the config and restart), or `agentiplex agents remove ID` (refused while pending work or collections exist, so it is not a stop control). There is no pause command. Until-done admission also ends at its budget; neither a daemon restart nor exhausted turns cancel an admitted turn.
+3. Stop execution separately, in the runtime: stop the remote process or session yourself. Agentiplex never cancels remote tasks. Runtimes the daemon manages itself ([ACP.md](ACP.md)) are stopped by orderly daemon shutdown, and runtime-spawned descendants need your own service or container cgroup.
+4. Preserve evidence before changing anything: save `messages status`/`list` output (JSON), events and state.
+5. Reconcile: `messages abandon ID DOWNSTREAM_TASK_ID --confirm-remote-stopped` (`-` if unknown) only after you independently verified remote execution stopped. It stops local monitoring and releases the reservation; it neither cancels nor replays. Never use it only because contact was lost.
+
+**Safe resumption**: review evidence and shared state, correct the objective, and only then restart the daemon (same storage continues the team; accepted work is monitored again). Reattach with the same key and identical payload within `delivery.retention`; submit changed work as new work with a new key. Never blindly replay `uncertain` work.
+
+**Not observed or enforced**: direct runtime tool calls and anything executed outside the bus, whether a remote task has really stopped, remote cancellation, per-agent write permissions or tenant isolation in shared state and notes, and events or deliveries purged by retention. There is no hard messaging quota or kill switch; a missing control that proves necessary is a separate issue, not implied here.
+
 ## Restart and supervision
 
 The foreground daemon treats SIGINT, SIGTERM and SIGHUP as requests for graceful shutdown (SIGHUP does not reload configuration). It logs the received signal, then uses the existing HTTP and broker shutdown path. A supervisor remains responsible for restarting it if desired.
