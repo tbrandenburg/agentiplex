@@ -1,4 +1,4 @@
-.PHONY: help fmt lint dashboard-assets build install test check clean run demo-agent demo-team demo-check examples-check contract-check live-check repository-provision-check docker compose-up compose-down release release-plan
+.PHONY: help fmt fmt-check lint dashboard-assets build install test check clean run demo-agent demo-team demo-check examples-check contract-check live-check repository-provision-check docker compose-up compose-down release release-plan
 .DEFAULT_GOAL := help
 export bump
 
@@ -16,6 +16,7 @@ help:
 	@printf '%s\n' \
 		'Development:' \
 		'  make fmt              Format tracked Go sources' \
+		'  make fmt-check        Fail if tracked Go sources are not gofmt-clean' \
 		'  make lint             Run go vet' \
 		'  make build            Build daemon and CLI into bin/' \
 		'  make install          Install built binaries into PREFIX/bin (default /usr/local/bin)' \
@@ -44,6 +45,9 @@ help:
 fmt:
 	gofmt -w $$(git ls-files '*.go')
 
+fmt-check:
+	@out="$$(gofmt -l $$(git ls-files '*.go'))"; test -z "$$out" || { echo "$$out"; echo 'Not gofmt-clean; run: make fmt'; exit 1; }
+
 dashboard-assets:
 	go generate ./internal/dashboard
 
@@ -65,7 +69,7 @@ test: dashboard-assets
 lint: dashboard-assets
 	go vet ./...
 
-check: test lint
+check: fmt-check test lint
 	bash scripts/test-release.sh
 	bash scripts/test-install.sh
 

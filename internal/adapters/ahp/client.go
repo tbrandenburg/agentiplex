@@ -28,8 +28,8 @@ var _ execution.Adapter = (*Client)(nil)
 
 type Client struct {
 	allowed map[string]bool
-	tokens map[string]string
-	tls *tls.Config
+	tokens  map[string]string
+	tls     *tls.Config
 }
 
 // Host URL validation shares the HTTP origin policy; no credentials, query,

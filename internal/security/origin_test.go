@@ -48,7 +48,7 @@ func TestNormalizeOutboundTokenFiles(t *testing.T) {
 	a, same, b := write("a", token), write("same", token+"\n"), write("b", strings.Repeat("b", 48))
 	missing := filepath.Join(dir, "missing")
 	for _, tc := range []struct {
-		name string
+		name  string
 		files map[string]string
 	}{
 		{"conflict", map[string]string{"https://agent.example": a, "https://AGENT.example:443/": b}},

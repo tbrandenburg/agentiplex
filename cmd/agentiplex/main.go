@@ -8,8 +8,10 @@ import (
 	"github.com/tbrandenburg/agentiplex/internal/cli"
 )
 
-func main(){
-	ctx,cancel:=signal.NotifyContext(context.Background(),os.Interrupt)
+func main() {
+	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer cancel()
-	if err:=cli.Command().ExecuteContext(ctx);err!=nil{os.Exit(1)}
+	if err := cli.Command().ExecuteContext(ctx); err != nil {
+		os.Exit(1)
+	}
 }

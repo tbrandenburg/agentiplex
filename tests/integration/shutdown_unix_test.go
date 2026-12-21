@@ -85,7 +85,7 @@ func TestDaemonSignalShutdownPreservesState(t *testing.T) {
 			stop(sig)
 			api, stop = start("restart")
 			var got struct {
-				Value string `json:"value"`
+				Value    string `json:"value"`
 				Revision uint64 `json:"revision"`
 			}
 			if code := call(t, "GET", api+path, nil, &got); code != 200 || got.Value != "retain me" || got.Revision == 0 {

@@ -31,27 +31,33 @@ On "mixed: review proposal", use your native mcp tool with server agentiplex.
 // inside a live collaboration turn.
 func selectACPProvider(t *testing.T) string {
 	t.Helper()
-	ctx,cancel:=context.WithTimeout(context.Background(),6*time.Minute)
+	ctx, cancel := context.WithTimeout(context.Background(), 6*time.Minute)
 	defer cancel()
-	cmd:=exec.CommandContext(ctx,"bash","../mixedactor/free-provider.sh","select",os.Getenv("AHPD_TEST_RECEIVER"),kiloModel(t))
-	cmd.Env=[]string{"PATH="+os.Getenv("PATH"),"LANG=C.UTF-8"}
-	out,err:=cmd.Output()
-	if err!=nil {
+	cmd := exec.CommandContext(ctx, "bash", "../mixedactor/free-provider.sh", "select", os.Getenv("AHPD_TEST_RECEIVER"), kiloModel(t))
+	cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "LANG=C.UTF-8"}
+	out, err := cmd.Output()
+	if err != nil {
 		var exit *exec.ExitError
-		if errors.As(err,&exit) && exit.ExitCode()==75 {
+		if errors.As(err, &exit) && exit.ExitCode() == 75 {
 			t.Skip("Live mixed collaboration NOT VERIFIED: confirmed initial isolated OpenCode and Kilo quota/rate limits; no team activation")
 		}
 		var stderr string
-		if errors.As(err,&exit) { stderr=strings.TrimSpace(string(exit.Stderr)) }
-		t.Fatalf("isolated ACP provider selection failed: %v (%.500s)",err,stderr)
+		if errors.As(err, &exit) {
+			stderr = strings.TrimSpace(string(exit.Stderr))
+		}
+		t.Fatalf("isolated ACP provider selection failed: %v (%.500s)", err, stderr)
 	}
-	provider:=strings.TrimSpace(string(out))
-	if provider!="opencode" && provider!="kilo" { t.Fatal("missing selected ACP provider") }
+	provider := strings.TrimSpace(string(out))
+	if provider != "opencode" && provider != "kilo" {
+		t.Fatal("missing selected ACP provider")
+	}
 	return provider
 }
 
 func TestMixedProtocolLive(t *testing.T) {
-	if os.Getenv("AHPD_TEST_MODE") != "mixed-live" { t.Skip("requires manual mixed real-model gate") }
+	if os.Getenv("AHPD_TEST_MODE") != "mixed-live" {
+		t.Skip("requires manual mixed real-model gate")
+	}
 	// The architect and reviewer always need Kilo. Test its tool round
 	// trip once before allocating a team or invoking either ACP probe.
 	kiloProbe(t)

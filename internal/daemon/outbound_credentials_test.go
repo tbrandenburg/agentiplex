@@ -90,6 +90,8 @@ func TestOutboundMCPKeyFiles(t *testing.T) {
 		"delivery: {x_mcp_key_files: {}, X_MCP_KEY_FILES: {}}",
 		"delivery: {x_mcp_key_files: {https://heym.example: 123}}",
 	} {
-		if _, err := outboundCredentialFiles([]byte(invalid), "x_mcp_key_files", ""); err == nil { t.Error("invalid key mapping accepted") }
+		if _, err := outboundCredentialFiles([]byte(invalid), "x_mcp_key_files", ""); err == nil {
+			t.Error("invalid key mapping accepted")
+		}
 	}
 }

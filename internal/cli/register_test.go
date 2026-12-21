@@ -89,12 +89,12 @@ func TestRegisterCommandGrammar(t *testing.T) {
 		t.Fatalf("body %v", got)
 	}
 	for name, args := range map[string][]string{
-		"no cwd":             {"dev", "acp", "--", "opencode"},
-		"empty command":      {"dev", "acp", "--cwd", "/w", "--"},
+		"no cwd":              {"dev", "acp", "--", "opencode"},
+		"empty command":       {"dev", "acp", "--cwd", "/w", "--"},
 		"runtime and command": {"dev", "acp", "rt", "--cwd", "/w", "--", "opencode"},
-		"a2a command":        {"dev", "a2a", "--cwd", "/w", "--", "opencode"},
-		"chat":               {"dev", "acp", "--cwd", "/w", "--chat", "ahp-chat:/c", "--", "opencode"},
-		"command without --": {"dev", "acp", "--cwd", "/w", "opencode", "acp"},
+		"a2a command":         {"dev", "a2a", "--cwd", "/w", "--", "opencode"},
+		"chat":                {"dev", "acp", "--cwd", "/w", "--chat", "ahp-chat:/c", "--", "opencode"},
+		"command without --":  {"dev", "acp", "--cwd", "/w", "opencode", "acp"},
 	} {
 		got = nil
 		if err := run(args...); err == nil || got != nil {

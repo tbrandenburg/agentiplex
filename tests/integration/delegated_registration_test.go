@@ -23,7 +23,7 @@ func TestDelegatedRegistration(t *testing.T) {
 	cfg.AllowedOrigins = []string{service.URL()}
 	reg := core.Registry{Agents: map[string]core.AgentSpec{
 		"alpha": {URL: service.URL(), Registration: core.RegistrationSpec{MaxAgents: 2}},
-		"beta": {URL: service.URL()},
+		"beta":  {URL: service.URL()},
 	}}
 	openConfigured := func() *core.Bus {
 		b, err := core.OpenConfigured(ctx, cfg, reg)
@@ -38,29 +38,29 @@ func TestDelegatedRegistration(t *testing.T) {
 	alpha, beta := env.mcp(alphaTok), env.mcp(betaTok)
 	args := map[string]any{"id": "specialist", "url": service.URL()}
 	mcpCall(t, beta, "register_agent", args, true)
-	mcpCall(t, alpha, "register_agent", map[string]any{"id":"unsafe", "url":untrusted.URL()}, true)
-	mcpCall(t, alpha, "register_agent", map[string]any{"id":"beta", "url":service.URL()}, true)
+	mcpCall(t, alpha, "register_agent", map[string]any{"id": "unsafe", "url": untrusted.URL()}, true)
+	mcpCall(t, alpha, "register_agent", map[string]any{"id": "beta", "url": service.URL()}, true)
 	a := decodeMCP[core.Agent](t, mcpCall(t, alpha, "register_agent", args, false))
 	if a.RegisteredBy != "alpha" {
 		t.Fatalf("ownership: %+v", a)
 	}
 	mcpCall(t, alpha, "register_agent", args, false)
-	mcpCall(t, beta, "unregister_agent", map[string]any{"id":"specialist"}, true)
-	mcpCall(t, alpha, "unregister_agent", map[string]any{"id":"beta"}, true)
-	d := decodeMCP[core.Delivery](t, mcpCall(t, alpha, "send_message", map[string]any{"target":"specialist", "text":"review", "idempotencyKey":"recruit-review"}, false))
+	mcpCall(t, beta, "unregister_agent", map[string]any{"id": "specialist"}, true)
+	mcpCall(t, alpha, "unregister_agent", map[string]any{"id": "beta"}, true)
+	d := decodeMCP[core.Delivery](t, mcpCall(t, alpha, "send_message", map[string]any{"target": "specialist", "text": "review", "idempotencyKey": "recruit-review"}, false))
 	wait(t, b, d.ID, "completed")
 
 	// One slot remains. Concurrent registrations share the admission lock.
-	owner := security.WithPrincipal(ctx, security.Principal{Role:security.RoleAgent, AgentID:"alpha"})
+	owner := security.WithPrincipal(ctx, security.Principal{Role: security.RoleAgent, AgentID: "alpha"})
 	results := make(chan error, 6)
-	for i:=0; i<cap(results); i++ {
+	for i := 0; i < cap(results); i++ {
 		go func(i int) {
 			_, err := b.RegisterAgent(owner, fmt.Sprintf("candidate-%d", i), service.URL())
 			results <- err
 		}(i)
 	}
 	success := 0
-	for i:=0; i<cap(results); i++ {
+	for i := 0; i < cap(results); i++ {
 		err := <-results
 		if err == nil {
 			success++
@@ -72,13 +72,13 @@ func TestDelegatedRegistration(t *testing.T) {
 		t.Fatalf("expected one remaining slot, got %d", success)
 	}
 	mcpCall(t, alpha, "register_agent", args, false)
-	mcpCall(t, alpha, "register_agent", map[string]any{"id":"overflow", "url":service.URL()}, true)
+	mcpCall(t, alpha, "register_agent", map[string]any{"id": "overflow", "url": service.URL()}, true)
 
 	// Membership prevents removal; terminal delivery history does not.
 	if _, err := b.SetCollection(ctx, "group", "team", []string{"specialist"}); err != nil {
 		t.Fatal(err)
 	}
-	mcpCall(t, alpha, "unregister_agent", map[string]any{"id":"specialist"}, true)
+	mcpCall(t, alpha, "unregister_agent", map[string]any{"id": "specialist"}, true)
 	if _, err := b.SetCollection(ctx, "group", "team", []string{"beta"}); err != nil {
 		t.Fatal(err)
 	}
@@ -87,15 +87,15 @@ func TestDelegatedRegistration(t *testing.T) {
 	b = openConfigured()
 	env = identityServer(t, b, map[string]string{"alpha": alphaTok, "beta": betaTok}, opTok, viTok)
 	alpha = env.mcp(alphaTok)
-	mcpCall(t, alpha, "register_agent", map[string]any{"id":"overflow", "url":service.URL()}, true)
-	mcpCall(t, alpha, "unregister_agent", map[string]any{"id":"specialist"}, false)
+	mcpCall(t, alpha, "register_agent", map[string]any{"id": "overflow", "url": service.URL()}, true)
+	mcpCall(t, alpha, "unregister_agent", map[string]any{"id": "specialist"}, false)
 	if _, err := b.Agent("specialist"); !errors.Is(err, core.ErrNotFound) {
 		t.Fatalf("removed agent: %v", err)
 	}
 	if _, err := b.Delivery(d.ID); err != nil {
 		t.Fatal(err)
 	}
-	mcpCall(t, alpha, "register_agent", map[string]any{"id":"replacement", "url":service.URL()}, false)
+	mcpCall(t, alpha, "register_agent", map[string]any{"id": "replacement", "url": service.URL()}, false)
 	events, err := b.Events(0)
 	if err != nil {
 		t.Fatal(err)

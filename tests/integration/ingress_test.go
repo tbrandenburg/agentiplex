@@ -82,7 +82,7 @@ func nativeTask(t *testing.T, c *a2aclient.Client, id a2a.TaskID) *a2a.Task {
 
 func waitNative(t *testing.T, c *a2aclient.Client, id a2a.TaskID, state a2a.TaskState) *a2a.Task {
 	t.Helper()
-	deadline := time.Now().Add(30*time.Second)
+	deadline := time.Now().Add(30 * time.Second)
 	for time.Now().Before(deadline) {
 		task := nativeTask(t, c, id)
 		if task.Status.State == state {
@@ -211,11 +211,11 @@ func TestA2AIngressAmbiguousOutcome(t *testing.T) {
 }
 
 func TestA2AIngressAcceptedTaskSurvivesRestart(t *testing.T) {
-	t.Run("direct",func(t *testing.T){testAcceptedTaskSurvivesRestart(t,false)})
-	t.Run("pool",func(t *testing.T){testAcceptedTaskSurvivesRestart(t,true)})
+	t.Run("direct", func(t *testing.T) { testAcceptedTaskSurvivesRestart(t, false) })
+	t.Run("pool", func(t *testing.T) { testAcceptedTaskSurvivesRestart(t, true) })
 }
 
-func testAcceptedTaskSurvivesRestart(t *testing.T,pool bool) {
+func testAcceptedTaskSurvivesRestart(t *testing.T, pool bool) {
 	cfg := config(t)
 	cfg.MaxAttempts = 1 // previous accepted-task limit was six polls
 	cfg.TaskPollInterval = time.Second
@@ -236,7 +236,7 @@ func testAcceptedTaskSurvivesRestart(t *testing.T,pool bool) {
 	card := &a2a.AgentCard{
 		Name: "Delayed tester", Description: "Independent task-producing test agent", Version: "0.1.0",
 		SupportedInterfaces: []*a2a.AgentInterface{a2a.NewAgentInterface(base+"/invoke", a2a.TransportProtocolJSONRPC)},
-		DefaultInputModes: []string{"text/plain"}, DefaultOutputModes: []string{"text/plain"},
+		DefaultInputModes:   []string{"text/plain"}, DefaultOutputModes: []string{"text/plain"},
 		Skills: []a2a.AgentSkill{{ID: "testing", Name: "Testing", Description: "Delayed verification", Tags: []string{"testing"}}},
 	}
 	executor := a2asrv.AgentExecutorFunc(func(ctx context.Context, ec *a2asrv.ExecutorContext) iter.Seq2[a2a.Event, error] {
@@ -259,9 +259,12 @@ func testAcceptedTaskSurvivesRestart(t *testing.T,pool bool) {
 	mux := http.NewServeMux()
 	mux.Handle("/invoke", a2asrv.NewJSONRPCHandler(a2asrv.NewHandler(executor)))
 	mux.Handle(a2asrv.WellKnownAgentCardPath, a2asrv.NewStaticAgentCardHandler(card))
-	target.Config.Handler = http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
-		if unavailable.Load()&&r.URL.Path=="/invoke"{http.Error(w,"temporary outage",503);return}
-		mux.ServeHTTP(w,r)
+	target.Config.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if unavailable.Load() && r.URL.Path == "/invoke" {
+			http.Error(w, "temporary outage", 503)
+			return
+		}
+		mux.ServeHTTP(w, r)
 	})
 	target.Start()
 	t.Cleanup(func() { release(); target.Close() })
@@ -271,54 +274,73 @@ func testAcceptedTaskSurvivesRestart(t *testing.T,pool bool) {
 	}
 	var alternate *agentService
 	if pool {
-		alternate=&agentService{}
-		alternate.start(t,false)
+		alternate = &agentService{}
+		alternate.start(t, false)
 		t.Cleanup(alternate.stop)
-		if _,err:=b.Register(ctx,"tester-z",alternate.URL());err!=nil{t.Fatal(err)}
-		if _,err:=b.SetCollection(ctx,"pool","testers",[]string{"tester","tester-z"});err!=nil{t.Fatal(err)}
+		if _, err := b.Register(ctx, "tester-z", alternate.URL()); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := b.SetCollection(ctx, "pool", "testers", []string{"tester", "tester-z"}); err != nil {
+			t.Fatal(err)
+		}
 	}
 	s, c := ingressClient(t, b)
 	req := sendRequest("native-active", "tester", "verify requirement", true)
-	if pool{req.Message.Parts=a2a.ContentParts{a2a.NewDataPart(map[string]any{"operation":"dispatch","target":"testers","text":"verify requirement"})}}
+	if pool {
+		req.Message.Parts = a2a.ContentParts{a2a.NewDataPart(map[string]any{"operation": "dispatch", "target": "testers", "text": "verify requirement"})}
+	}
 	task := nativeSend(t, c, req)
 	accepted := wait(t, b, string(task.ID), "accepted")
 	if accepted.TaskID == "" || accepted.TaskID == string(task.ID) || calls.Load() != 1 {
 		t.Fatalf("invalid downstream correlation: %+v, calls %d", accepted, calls.Load())
 	}
-	if pool && accepted.AssignedAgent!="tester"{t.Fatalf("wrong initial assignment: %+v",accepted)}
-	health,err:=b.AgentHealth("tester")
-	if err!=nil||!health.Busy{t.Fatalf("active endpoint not marked busy: %+v %v",health,err)}
+	if pool && accepted.AssignedAgent != "tester" {
+		t.Fatalf("wrong initial assignment: %+v", accepted)
+	}
+	health, err := b.AgentHealth("tester")
+	if err != nil || !health.Busy {
+		t.Fatalf("active endpoint not marked busy: %+v %v", health, err)
+	}
 	working := nativeTask(t, c, task.ID)
 	if working.Status.State != a2a.TaskStateWorking {
 		t.Fatalf("accepted task not working: %s", working.Status.State)
 	}
-	if pool{
+	if pool {
 		// While the first downstream task is working, the second eligible
 		// member must receive a distinct dispatch without waiting for release.
-		next,err:=b.Dispatch(ctx,"testers","concurrent verification","pool-active-other")
-		if err!=nil{t.Fatal(err)}
-		done:=wait(t,b,next.ID,"completed")
-		if done.AssignedAgent!="tester-z"||alternate.calls.Load()!=1||calls.Load()!=1{
-			t.Fatalf("busy member was reused or available member blocked: %+v",done)
+		next, err := b.Dispatch(ctx, "testers", "concurrent verification", "pool-active-other")
+		if err != nil {
+			t.Fatal(err)
+		}
+		done := wait(t, b, next.ID, "completed")
+		if done.AssignedAgent != "tester-z" || alternate.calls.Load() != 1 || calls.Load() != 1 {
+			t.Fatalf("busy member was reused or available member blocked: %+v", done)
 		}
 	}
 	// Observe healthy active work beyond the former total-poll budget.
-	waitFor:=func(bus *core.Bus, predicate func(core.Delivery)bool)core.Delivery{
+	waitFor := func(bus *core.Bus, predicate func(core.Delivery) bool) core.Delivery {
 		t.Helper()
-		deadline:=time.Now().Add(30*time.Second)
-		for time.Now().Before(deadline){
-			d,err:=bus.Delivery(string(task.ID))
-			if err!=nil||d.State!="accepted"{t.Fatalf("lost accepted task: %+v %v",d,err)}
-			if predicate(d){return d}
-			time.Sleep(100*time.Millisecond)
+		deadline := time.Now().Add(30 * time.Second)
+		for time.Now().Before(deadline) {
+			d, err := bus.Delivery(string(task.ID))
+			if err != nil || d.State != "accepted" {
+				t.Fatalf("lost accepted task: %+v %v", d, err)
+			}
+			if predicate(d) {
+				return d
+			}
+			time.Sleep(100 * time.Millisecond)
 		}
-		t.Fatal("monitoring condition not met");return core.Delivery{}
+		t.Fatal("monitoring condition not met")
+		return core.Delivery{}
 	}
-	healthy:=waitFor(b,func(d core.Delivery)bool{return d.Polls>cfg.MaxAttempts*6&&d.PollFailures==0&&d.LastObservedAt!=nil})
+	healthy := waitFor(b, func(d core.Delivery) bool {
+		return d.Polls > cfg.MaxAttempts*6 && d.PollFailures == 0 && d.LastObservedAt != nil
+	})
 	unavailable.Store(true)
-	lost:=waitFor(b,func(d core.Delivery)bool{return d.PollFailures>=2})
-	if lost.TaskID!=accepted.TaskID||lost.LastObservedAt==nil||lost.LastObservedAt.Before(*healthy.LastObservedAt)||calls.Load()!=1{
-		t.Fatalf("outage lost last valid observation or replayed task: %+v",lost)
+	lost := waitFor(b, func(d core.Delivery) bool { return d.PollFailures >= 2 })
+	if lost.TaskID != accepted.TaskID || lost.LastObservedAt == nil || lost.LastObservedAt.Before(*healthy.LastObservedAt) || calls.Load() != 1 {
+		t.Fatalf("outage lost last valid observation or replayed task: %+v", lost)
 	}
 	// Daemon restart during an outage must not reset the known handle or
 	// release the busy endpoint. Re-observation resets consecutive failures.
@@ -328,10 +350,18 @@ func testAcceptedTaskSurvivesRestart(t *testing.T,pool bool) {
 
 	b2 := open(t, cfg)
 	_, c2 := ingressClient(t, b2)
-	retained,err:=b2.Delivery(string(task.ID));if err!=nil||retained.TaskID!=accepted.TaskID||retained.PollFailures<2||retained.Polls<lost.Polls{t.Fatalf("monitoring state lost: %+v %v",retained,err)}
-	health,err=b2.AgentHealth("tester");if err!=nil||!health.Busy{t.Fatalf("unobservable task released endpoint: %+v %v",health,err)}
+	retained, err := b2.Delivery(string(task.ID))
+	if err != nil || retained.TaskID != accepted.TaskID || retained.PollFailures < 2 || retained.Polls < lost.Polls {
+		t.Fatalf("monitoring state lost: %+v %v", retained, err)
+	}
+	health, err = b2.AgentHealth("tester")
+	if err != nil || !health.Busy {
+		t.Fatalf("unobservable task released endpoint: %+v %v", health, err)
+	}
 	unavailable.Store(false)
-	waitFor(b2,func(d core.Delivery)bool{return d.PollFailures==0&&d.Polls>retained.Polls&&d.LastObservedAt!=nil&&d.LastObservedAt.After(*lost.LastObservedAt)})
+	waitFor(b2, func(d core.Delivery) bool {
+		return d.PollFailures == 0 && d.Polls > retained.Polls && d.LastObservedAt != nil && d.LastObservedAt.After(*lost.LastObservedAt)
+	})
 	if working = nativeTask(t, c2, task.ID); working.Status.State != a2a.TaskStateWorking {
 		t.Fatalf("active task lost after restart: %s", working.Status.State)
 	}
@@ -341,8 +371,13 @@ func testAcceptedTaskSurvivesRestart(t *testing.T,pool bool) {
 	if err != nil || d.TaskID != accepted.TaskID || d.ContextID != accepted.ContextID || calls.Load() != 1 {
 		t.Fatalf("downstream task was not recovered: %+v %v; calls %d", d, err, calls.Load())
 	}
-	if pool && (d.AssignedAgent!="tester"||alternate.calls.Load()!=1){t.Fatalf("accepted pool task reassigned: %+v",d)}
-	health,err=b2.AgentHealth("tester");if err!=nil||health.Busy{t.Fatalf("completed endpoint still busy: %+v %v",health,err)}
+	if pool && (d.AssignedAgent != "tester" || alternate.calls.Load() != 1) {
+		t.Fatalf("accepted pool task reassigned: %+v", d)
+	}
+	health, err = b2.AgentHealth("tester")
+	if err != nil || health.Busy {
+		t.Fatalf("completed endpoint still busy: %+v %v", health, err)
+	}
 	raw, err := json.Marshal(done.Artifacts)
 	if err != nil || !strings.Contains(string(raw), "verified") {
 		t.Fatalf("downstream artifact missing: %s %v", raw, err)
@@ -365,64 +400,103 @@ func TestA2ADurableInputContinuation(t *testing.T) {
 	card := &a2a.AgentCard{
 		Name: "Approval tester", Description: "Independent interruptible agent", Version: "0.1.0",
 		SupportedInterfaces: []*a2a.AgentInterface{a2a.NewAgentInterface(base+"/invoke", a2a.TransportProtocolJSONRPC)},
-		DefaultInputModes: []string{"text/plain"}, DefaultOutputModes: []string{"text/plain"},
+		DefaultInputModes:   []string{"text/plain"}, DefaultOutputModes: []string{"text/plain"},
 		Skills: []a2a.AgentSkill{{ID: "testing", Name: "Testing", Description: "Approval", Tags: []string{"testing"}}},
 	}
 	executor := a2asrv.AgentExecutorFunc(func(ctx context.Context, ec *a2asrv.ExecutorContext) iter.Seq2[a2a.Event, error] {
-		return func(yield func(a2a.Event,error) bool) {
-			n:=calls.Add(1)
+		return func(yield func(a2a.Event, error) bool) {
+			n := calls.Add(1)
 			mu.Lock()
-			if n==1 { originalTask=ec.TaskID; originalContext=ec.ContextID } else if originalTask!=ec.TaskID || originalContext!=ec.ContextID { wrongTask.Store(true) }
+			if n == 1 {
+				originalTask = ec.TaskID
+				originalContext = ec.ContextID
+			} else if originalTask != ec.TaskID || originalContext != ec.ContextID {
+				wrongTask.Store(true)
+			}
 			mu.Unlock()
-			if n==1 {
-				if !yield(&a2a.Task{ID:ec.TaskID,ContextID:ec.ContextID,Status:a2a.TaskStatus{State:a2a.TaskStateWorking}},nil){return}
-				msg:=a2a.NewMessage(a2a.MessageRoleAgent,a2a.NewTextPart("Approve reviewed change?"))
-				yield(a2a.NewStatusUpdateEvent(ec,a2a.TaskStateInputRequired,msg),nil)
+			if n == 1 {
+				if !yield(&a2a.Task{ID: ec.TaskID, ContextID: ec.ContextID, Status: a2a.TaskStatus{State: a2a.TaskStateWorking}}, nil) {
+					return
+				}
+				msg := a2a.NewMessage(a2a.MessageRoleAgent, a2a.NewTextPart("Approve reviewed change?"))
+				yield(a2a.NewStatusUpdateEvent(ec, a2a.TaskStateInputRequired, msg), nil)
 				return
 			}
-			yield(a2a.NewStatusUpdateEvent(ec,a2a.TaskStateCompleted,nil),nil)
+			yield(a2a.NewStatusUpdateEvent(ec, a2a.TaskStateCompleted, nil), nil)
 		}
 	})
-	mux:=http.NewServeMux()
-	mux.Handle("/invoke",a2asrv.NewJSONRPCHandler(a2asrv.NewHandler(executor)))
-	mux.Handle(a2asrv.WellKnownAgentCardPath,a2asrv.NewStaticAgentCardHandler(card))
-	target.Config.Handler=mux
+	mux := http.NewServeMux()
+	mux.Handle("/invoke", a2asrv.NewJSONRPCHandler(a2asrv.NewHandler(executor)))
+	mux.Handle(a2asrv.WellKnownAgentCardPath, a2asrv.NewStaticAgentCardHandler(card))
+	target.Config.Handler = mux
 	target.Start()
 	t.Cleanup(target.Close)
-	if _,err:=b.Register(ctx,"approver",target.URL);err!=nil{t.Fatal(err)}
-	s,c:=ingressClient(t,b)
-	task:=nativeSend(t,c,sendRequest("approval-start","approver","prepare change",true))
-	suspended:=waitNative(t,c,task.ID,a2a.TaskStateInputRequired)
-	if suspended.Status.Message==nil || len(suspended.Status.Message.Parts)==0 || suspended.Status.Message.Parts[0].Text()!="Approve reviewed change?" {t.Fatalf("missing approval prompt: %+v",suspended.Status)}
-	d,err:=b.Delivery(string(task.ID));if err!=nil||d.State!="suspended"{t.Fatalf("suspension: %+v %v",d,err)}
-	if h,err:=b.AgentHealth("approver");err!=nil||!h.Busy{t.Fatalf("reservation: %+v %v",h,err)}
-	other:=&agentService{}
-	other.start(t,false)
-	t.Cleanup(other.stop)
-	if _,err:=b.Register(ctx,"other",other.URL());err!=nil{t.Fatal(err)}
-	work,err:=b.Send(ctx,"other","unrelated work","unrelated-work")
-	if err!=nil{t.Fatal(err)}
-	wait(t,b,work.ID,"completed")
-	_ = c.Destroy();s.Close();b.Close()
-	b2:=open(t,cfg)
-	_,c2:=ingressClient(t,b2)
-	recovered:=nativeTask(t,c2,task.ID)
-	if recovered.ContextID!=task.ContextID||recovered.Status.State!=a2a.TaskStateInputRequired||calls.Load()!=1{t.Fatalf("lost suspension: %+v calls=%d",recovered,calls.Load())}
-	reply:=a2a.NewMessage(a2a.MessageRoleUser,a2a.NewTextPart("Approve"))
-	reply.ID="approval-reply";reply.TaskID=task.ID;reply.ContextID=task.ContextID
-	req:=&a2a.SendMessageRequest{Message:reply,Config:&a2a.SendMessageConfig{ReturnImmediately:true}}
-	// A read-only poll can temporarily own the record. Retry the same ID.
-	deadline:=time.Now().Add(10*time.Second)
-	for {
-		result,err:=c2.SendMessage(ctx,req)
-		if err==nil{if got,ok:=result.(*a2a.Task);!ok||got.ID!=task.ID{t.Fatalf("reply returned %v",result)};break}
-		if !errors.Is(err,a2a.ErrServerError)||time.Now().After(deadline){t.Fatal(err)}
-		time.Sleep(25*time.Millisecond)
+	if _, err := b.Register(ctx, "approver", target.URL); err != nil {
+		t.Fatal(err)
 	}
-	waitNative(t,c2,task.ID,a2a.TaskStateCompleted)
-	duplicate:=nativeSend(t,c2,req)
-	if duplicate.ID!=task.ID||duplicate.Status.State!=a2a.TaskStateCompleted||calls.Load()!=2||wrongTask.Load(){t.Fatalf("continuation replay or changed downstream task: %+v calls=%d",duplicate,calls.Load())}
-	conflicting:=a2a.NewMessage(a2a.MessageRoleUser,a2a.NewTextPart("Reject"))
-	conflicting.ID=reply.ID;conflicting.TaskID=task.ID;conflicting.ContextID=task.ContextID
-	if _,err:=c2.SendMessage(ctx,&a2a.SendMessageRequest{Message:conflicting,Config:&a2a.SendMessageConfig{ReturnImmediately:true}});!errors.Is(err,a2a.ErrInvalidParams){t.Fatalf("conflicting duplicate: %v",err)}
+	s, c := ingressClient(t, b)
+	task := nativeSend(t, c, sendRequest("approval-start", "approver", "prepare change", true))
+	suspended := waitNative(t, c, task.ID, a2a.TaskStateInputRequired)
+	if suspended.Status.Message == nil || len(suspended.Status.Message.Parts) == 0 || suspended.Status.Message.Parts[0].Text() != "Approve reviewed change?" {
+		t.Fatalf("missing approval prompt: %+v", suspended.Status)
+	}
+	d, err := b.Delivery(string(task.ID))
+	if err != nil || d.State != "suspended" {
+		t.Fatalf("suspension: %+v %v", d, err)
+	}
+	if h, err := b.AgentHealth("approver"); err != nil || !h.Busy {
+		t.Fatalf("reservation: %+v %v", h, err)
+	}
+	other := &agentService{}
+	other.start(t, false)
+	t.Cleanup(other.stop)
+	if _, err := b.Register(ctx, "other", other.URL()); err != nil {
+		t.Fatal(err)
+	}
+	work, err := b.Send(ctx, "other", "unrelated work", "unrelated-work")
+	if err != nil {
+		t.Fatal(err)
+	}
+	wait(t, b, work.ID, "completed")
+	_ = c.Destroy()
+	s.Close()
+	b.Close()
+	b2 := open(t, cfg)
+	_, c2 := ingressClient(t, b2)
+	recovered := nativeTask(t, c2, task.ID)
+	if recovered.ContextID != task.ContextID || recovered.Status.State != a2a.TaskStateInputRequired || calls.Load() != 1 {
+		t.Fatalf("lost suspension: %+v calls=%d", recovered, calls.Load())
+	}
+	reply := a2a.NewMessage(a2a.MessageRoleUser, a2a.NewTextPart("Approve"))
+	reply.ID = "approval-reply"
+	reply.TaskID = task.ID
+	reply.ContextID = task.ContextID
+	req := &a2a.SendMessageRequest{Message: reply, Config: &a2a.SendMessageConfig{ReturnImmediately: true}}
+	// A read-only poll can temporarily own the record. Retry the same ID.
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		result, err := c2.SendMessage(ctx, req)
+		if err == nil {
+			if got, ok := result.(*a2a.Task); !ok || got.ID != task.ID {
+				t.Fatalf("reply returned %v", result)
+			}
+			break
+		}
+		if !errors.Is(err, a2a.ErrServerError) || time.Now().After(deadline) {
+			t.Fatal(err)
+		}
+		time.Sleep(25 * time.Millisecond)
+	}
+	waitNative(t, c2, task.ID, a2a.TaskStateCompleted)
+	duplicate := nativeSend(t, c2, req)
+	if duplicate.ID != task.ID || duplicate.Status.State != a2a.TaskStateCompleted || calls.Load() != 2 || wrongTask.Load() {
+		t.Fatalf("continuation replay or changed downstream task: %+v calls=%d", duplicate, calls.Load())
+	}
+	conflicting := a2a.NewMessage(a2a.MessageRoleUser, a2a.NewTextPart("Reject"))
+	conflicting.ID = reply.ID
+	conflicting.TaskID = task.ID
+	conflicting.ContextID = task.ContextID
+	if _, err := c2.SendMessage(ctx, &a2a.SendMessageRequest{Message: conflicting, Config: &a2a.SendMessageConfig{ReturnImmediately: true}}); !errors.Is(err, a2a.ErrInvalidParams) {
+		t.Fatalf("conflicting duplicate: %v", err)
+	}
 }

@@ -5,22 +5,28 @@ import (
 	"encoding/pem"
 	"net/http"
 	"net/http/httptest"
-	"sync/atomic"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 )
 
-func TestOutboundOriginPolicy(t *testing.T){
-	c,err:=New([]string{"https://agent.example:8443"},time.Second)
-	if err!=nil{t.Fatal(err)}
-	for _,u:=range []string{"http://127.0.0.1:8001","http://localhost:8001","https://agent.example:8443/invoke"}{
-		if _,err=c.check(u);err!=nil{t.Errorf("rejected %s: %v",u,err)}
+func TestOutboundOriginPolicy(t *testing.T) {
+	c, err := New([]string{"https://agent.example:8443"}, time.Second)
+	if err != nil {
+		t.Fatal(err)
 	}
-	for _,u:=range []string{"file:///etc/passwd","http://169.254.169.254/","http://agent.example:8443","https://agent.example:443","http://user:secret@localhost:8001","http://localhost:8001/?q=x"}{
-		if _,err=c.check(u);err==nil{t.Errorf("accepted %s",u)}
+	for _, u := range []string{"http://127.0.0.1:8001", "http://localhost:8001", "https://agent.example:8443/invoke"} {
+		if _, err = c.check(u); err != nil {
+			t.Errorf("rejected %s: %v", u, err)
+		}
+	}
+	for _, u := range []string{"file:///etc/passwd", "http://169.254.169.254/", "http://agent.example:8443", "https://agent.example:443", "http://user:secret@localhost:8001", "http://localhost:8001/?q=x"} {
+		if _, err = c.check(u); err == nil {
+			t.Errorf("accepted %s", u)
+		}
 	}
 }
 
@@ -55,7 +61,9 @@ func TestClientMCPKeyCredentialOrigins(t *testing.T) {
 	a, b := filepath.Join(dir, "a"), filepath.Join(dir, "b")
 	key := strings.Repeat("a", 48)
 	for p, value := range map[string]string{a: key, b: strings.Repeat("b", 48)} {
-		if err := os.WriteFile(p, []byte(value), 0600); err != nil { t.Fatal(err) }
+		if err := os.WriteFile(p, []byte(value), 0600); err != nil {
+			t.Fatal(err)
+		}
 	}
 	allowed := []string{"https://Agent.example", "https://bearer.example"}
 	c, err := NewWithCredentials(allowed, time.Second, map[string]string{"https://bearer.example": b}, map[string]string{"https://Agent.example": a, "https://agent.example:443/": a}, "")
@@ -97,10 +105,16 @@ func TestMCPKeyRedirectNotFollowed(t *testing.T) {
 	defer target.Close()
 	dir := t.TempDir()
 	keyFile, caFile := filepath.Join(dir, "key"), filepath.Join(dir, "ca")
-	if err := os.WriteFile(keyFile, []byte(key), 0600); err != nil { t.Fatal(err) }
-	if err := os.WriteFile(caFile, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: target.Certificate().Raw}), 0600); err != nil { t.Fatal(err) }
+	if err := os.WriteFile(keyFile, []byte(key), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(caFile, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: target.Certificate().Raw}), 0600); err != nil {
+		t.Fatal(err)
+	}
 	c, err := NewWithCredentials(nil, 5*time.Second, nil, map[string]string{target.URL: keyFile}, caFile)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	if _, _, _, err := c.Resolve(context.Background(), target.URL); err == nil {
 		t.Fatal("redirect accepted as an Agent Card")
 	}

@@ -24,9 +24,9 @@ jobs:
         run: |
           go mod tidy
           git diff --exit-code -- go.mod go.sum
-      - name: Format and resolve source manifest
+      - name: Check formatting and resolve source manifest
         run: |
-          make fmt
+          make fmt-check
           tar -czf /tmp/agentiplex-formatted.tar.gz $(git ls-files '*.go') go.mod go.sum
       - uses: actions/setup-node@v4
         with:

@@ -51,8 +51,8 @@ func piFixture(t *testing.T) (*httptest.Server, *atomic.Int32) {
 		case "/v1/chat/completions":
 			var body struct {
 				Model    string `json:"model"`
-				Stream   bool `json:"stream"`
-				Tools []struct { Function struct { Name string } }
+				Stream   bool   `json:"stream"`
+				Tools    []struct{ Function struct{ Name string } }
 				Messages []struct {
 					Role    string          `json:"role"`
 					Content json.RawMessage `json:"content"`
@@ -97,7 +97,9 @@ func piFixture(t *testing.T) (*httptest.Server, *atomic.Int32) {
 			if marker == daemonMarker {
 				results := 0
 				for _, message := range body.Messages[lastUser+1:] {
-					if message.Role == "tool" { results++ }
+					if message.Role == "tool" {
+						results++
+					}
 				}
 				if results < 2 {
 					name := "put_state"
@@ -108,7 +110,9 @@ func piFixture(t *testing.T) (*httptest.Server, *atomic.Int32) {
 					}
 					available := false
 					for _, tool := range body.Tools {
-						if tool.Function.Name == mcpTool { available = true }
+						if tool.Function.Name == mcpTool {
+							available = true
+						}
 					}
 					if !available {
 						t.Error("native Pi model did not receive installed MCP extension tool")
@@ -124,7 +128,9 @@ func piFixture(t *testing.T) (*httptest.Server, *atomic.Int32) {
 					fmt.Fprint(w, "data: [DONE]\n\n")
 					return
 				}
-				if results != 2 { t.Error("unexpected number of native MCP tool results") }
+				if results != 2 {
+					t.Error("unexpected number of native MCP tool results")
+				}
 			}
 			write(map[string]any{"role": "assistant", "content": marker}, nil)
 			write(map[string]any{}, "stop")
@@ -153,7 +159,6 @@ func freePort(t *testing.T) string {
 	return addr
 }
 
-
 // The pattern accepts only test-authored categories, numbers and booleans.
 // No model outputs, provider bodies, arguments, credentials or URLs.
 var architectDiagnostic = regexp.MustCompile(`^(invalid Kilo architect completion: json=(true|false) choices=[0-9]{1,6} provider_error=(true|false)|invalid assistant message: json=(true|false) assistant_role=(true|false)|invalid model arguments for (discover_agents|put_state|send_message|get_state): json=(true|false) object=(true|false) fields=[0-9]{1,6}|Kilo architect HTTP [0-9]{3} after activation|required MCP schema missing: (discover_agents|put_state|send_message|get_state)|architect MCP (discover_agents|put_state|send_message|get_state) failed|unexpected live architect phase|cannot encode inference request|cannot construct inference request|Kilo architect transport failed|architect stopped before verified collaboration or wrong final marker|incomplete architect tool call|unexpected architect tool identity or order|mixed actors not discovered|requirement write failed|wrong architect receipt|invalid actual verdict|architect inference budget exhausted)$`)
@@ -181,13 +186,17 @@ func startFoundationProcess(t *testing.T, ctx context.Context, logPath string, e
 			if filepath.Base(logPath) == "receiver.log" {
 				for _, line := range strings.Split(string(raw), "\n") {
 					_, detail, ok := strings.Cut(line, "live architect: ")
-					if ok && architectDiagnostic.MatchString(detail) { t.Logf("architect diagnostic: %s", detail) }
+					if ok && architectDiagnostic.MatchString(detail) {
+						t.Logf("architect diagnostic: %s", detail)
+					}
 				}
 			}
 			// Log categories only, not arbitrary runtime text, prompts or tokens.
 			lower := strings.ToLower(string(raw))
 			for _, category := range []string{"mcp", "certificate", "unauthorized", "401", "403", "429", "permission", "connection refused", "invalid", "error"} {
-				if strings.Contains(lower, category) { t.Logf("process diagnostic (%s): %s", filepath.Base(logPath), category) }
+				if strings.Contains(lower, category) {
+					t.Logf("process diagnostic (%s): %s", filepath.Base(logPath), category)
+				}
 			}
 		}
 	})
@@ -254,13 +263,17 @@ func assertNativeTurnOutput(t *testing.T, ctx context.Context, client *ahp.Clien
 			allExact := strings.TrimSpace(output.String()) == marker
 			finalExact := strings.TrimSpace(final.String()) == marker
 			outputOK := allExact
-			if finalOnly { outputOK = toolParts > 0 && finalExact }
+			if finalOnly {
+				outputOK = toolParts > 0 && finalExact
+			}
 			if !outputOK || len(state.Turns) != count || state.ActiveTurn != nil || len(state.QueuedMessages) != 0 {
 				t.Fatalf("incorrect native output or cardinality: final_only=%t all_exact=%t final_exact=%t marker_occurrences=%d markdown_parts=%d tool_parts=%d output_bytes=%d final_bytes=%d turns=%d expected_turns=%d active=%t queued=%d",
 					finalOnly, allExact, finalExact, strings.Count(output.String(), marker), markdownParts, toolParts, output.Len(), final.Len(),
 					len(state.Turns), count, state.ActiveTurn != nil, len(state.QueuedMessages))
 			}
-			if finalOnly { t.Logf("native reviewer exact final acknowledgement after %d tool parts; whole transcript exact=%t", toolParts, allExact) }
+			if finalOnly {
+				t.Logf("native reviewer exact final acknowledgement after %d tool parts; whole transcript exact=%t", toolParts, allExact)
+			}
 			return true
 		}
 		return false
@@ -297,7 +310,7 @@ func runFoundation(t *testing.T, mode, developerProvider string) {
 	check(t, os.Mkdir(workspace, 0700))
 	check(t, os.Mkdir(home, 0700))
 	apiAddr, receiverAddr := freePort(t), freePort(t)
-	api := "https://"+apiAddr
+	api := "https://" + apiAddr
 	secrets := filepath.Join(root, "secrets")
 	check(t, os.Mkdir(secrets, 0700))
 	token := func(name string) (string, string) {
@@ -314,7 +327,9 @@ func runFoundation(t *testing.T, mode, developerProvider string) {
 	reviewerFile, reviewerToken := token("reviewer")
 	architectFile, _ := token("architect")
 	var developerFile string
-	if mixed { developerFile, _ = token("developer") }
+	if mixed {
+		developerFile, _ = token("developer")
+	}
 	cert, key := filepath.Join(secrets, "ca.crt"), filepath.Join(secrets, "server.key")
 	certCmd := exec.Command("openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-sha256", "-days", "1",
 		"-subj", "/CN=localhost", "-addext", "subjectAltName=DNS:localhost,IP:127.0.0.1",
@@ -324,26 +339,34 @@ func runFoundation(t *testing.T, mode, developerProvider string) {
 	pem, err := os.ReadFile(cert)
 	check(t, err)
 	roots := x509.NewCertPool()
-	if !roots.AppendCertsFromPEM(pem) { t.Fatal("invalid ephemeral CA") }
+	if !roots.AppendCertsFromPEM(pem) {
+		t.Fatal("invalid ephemeral CA")
+	}
 	piDir := filepath.Join(root, "pi")
 	check(t, os.Mkdir(piDir, 0700))
 	// Embedded Pi does not load its CLI-only built-in MCP extension.
 	// Load the pinned, unmodified upstream Pi MCP extension from the
 	// private user configuration; no project extensions or custom code.
 	extension := filepath.Join(configHome, "ahpd", "node_modules", "pi-mcp-adapter", "index.ts")
-	if _, err := os.Stat(extension); err != nil { t.Fatal("pinned MCP extension missing") }
+	if _, err := os.Stat(extension); err != nil {
+		t.Fatal("pinned MCP extension missing")
+	}
 	jsonFile(t, filepath.Join(piDir, "settings.json"), map[string]any{
 		"extensions": []string{extension}, "defaultTools": []string{},
 	})
 	piTools := []string{"put_state", "send_message"}
-	if mixed { piTools = append(piTools, "get_state") }
-	if liveMixed { check(t, os.WriteFile(filepath.Join(piDir, "APPEND_SYSTEM.md"), []byte(mixedReviewerRole), 0600)) }
+	if mixed {
+		piTools = append(piTools, "get_state")
+	}
+	if liveMixed {
+		check(t, os.WriteFile(filepath.Join(piDir, "APPEND_SYSTEM.md"), []byte(mixedReviewerRole), 0600))
+	}
 	jsonFile(t, filepath.Join(piDir, "mcp-adapter.json"), map[string]any{
 		"settings": map[string]any{"allowInstall": false, "allowScriptToolSave": false},
 		"mcpServers": map[string]any{"agentiplex": map[string]any{
-			"url": api+"/mcp", "caFile": cert, "toolPrefix": "none",
+			"url": api + "/mcp", "caFile": cert, "toolPrefix": "none",
 			"includeTools": piTools, "directTools": false,
-			"headers": map[string]string{"Authorization": "Bearer "+reviewerToken},
+			"headers": map[string]string{"Authorization": "Bearer " + reviewerToken},
 		}},
 	})
 	model, endpoint := defaultKiloModel, kiloBase
@@ -377,13 +400,15 @@ func runFoundation(t *testing.T, mode, developerProvider string) {
 	})
 	jsonFile(t, filepath.Join(configDir, "agents", "reviewer.json"), map[string]any{
 		"id": "reviewer", "engine": "pi", "owner": "host", "name": "Foundation reviewer",
-		"model": "reviewer/"+model, "config": map[string]any{"baseUrl": endpoint, "hostTools": false, "projectTrust": "deny"},
+		"model": "reviewer/" + model, "config": map[string]any{"baseUrl": endpoint, "hostTools": false, "projectTrust": "deny"},
 	})
 	// No provider or operator credentials, GitHub tokens or project extensions.
-	env := []string{"PATH="+os.Getenv("PATH"), "HOME="+home, "XDG_CONFIG_HOME="+configHome,
-		"PI_CODING_AGENT_DIR="+piDir, "NODE_EXTRA_CA_CERTS="+cert, "LANG=C.UTF-8"}
-	lifetime := 5*time.Minute
-	if liveMixed { lifetime = 10*time.Minute }
+	env := []string{"PATH=" + os.Getenv("PATH"), "HOME=" + home, "XDG_CONFIG_HOME=" + configHome,
+		"PI_CODING_AGENT_DIR=" + piDir, "NODE_EXTRA_CA_CERTS=" + cert, "LANG=C.UTF-8"}
+	lifetime := 5 * time.Minute
+	if liveMixed {
+		lifetime = 10 * time.Minute
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), lifetime)
 	defer cancel()
 	startFoundationProcess(t, ctx, filepath.Join(root, "ahpd.log"), env, bin, "--config-file", filepath.Join(configDir, "config.json"))
@@ -417,8 +442,10 @@ func runFoundation(t *testing.T, mode, developerProvider string) {
 	_, receiverPort, err := net.SplitHostPort(receiverAddr)
 	check(t, err)
 	if mixed {
-		args := []string{"--port", receiverPort, "--mcp", api+"/mcp", "--token-file", architectFile, "--ca-file", cert}
-		if liveMixed { args = append(args, "--live-model", model) }
+		args := []string{"--port", receiverPort, "--mcp", api + "/mcp", "--token-file", architectFile, "--ca-file", cert}
+		if liveMixed {
+			args = append(args, "--live-model", model)
+		}
 		startFoundationProcess(t, ctx, filepath.Join(root, "receiver.log"), env, receiver, args...)
 	} else {
 		startFoundationProcess(t, ctx, filepath.Join(root, "receiver.log"), env, receiver, "--name", "architect", "--skill", "architecture", "--port", receiverPort)
@@ -428,17 +455,21 @@ func runFoundation(t *testing.T, mode, developerProvider string) {
 		req, err := http.NewRequestWithContext(receiverReady, http.MethodGet, "http://"+receiverAddr+"/.well-known/agent-card.json", nil)
 		check(t, err)
 		res, err := http.DefaultClient.Do(req)
-		if err != nil { return false }
+		if err != nil {
+			return false
+		}
 		res.Body.Close()
 		return res.StatusCode == http.StatusOK
 	})
 	stopReceiver()
 	config := fmt.Sprintf("server:\n  listen: %q\n  public_url: %q\n  tls_cert_file: %q\n  tls_key_file: %q\nprotocols: {mcp: {enabled: true}}\nbroker: {storage: %q}\nsecurity: {operator_token_file: %q}\nobservability: {dashboard: false}\nregistry:\n  health_interval: 0s\n  agents:\n    reviewer: {ahp_host: %q, ahp_chat: %q, token_file: %q}\n    architect: {url: %q, token_file: %q}\ndelivery: {timeout: 30s, retry_delay: 1s, task_poll_interval: 1s}\n",
 		apiAddr, api, cert, key, filepath.Join(root, "jetstream"), operatorFile, "ws://"+address, chat, reviewerFile, "http://"+receiverAddr, architectFile)
-	if mixed { config = mixedRegistry(t, root, config, api, developerFile, mixedModelURL, developerProvider, liveMixed) }
+	if mixed {
+		config = mixedRegistry(t, root, config, api, developerFile, mixedModelURL, developerProvider, liveMixed)
+	}
 	check(t, os.WriteFile(configPath, []byte(config), 0600))
 	daemonProcess := startFoundationProcess(t, ctx, filepath.Join(root, "daemon.log"), env, daemon, "--config", configPath)
-	httpClient := &http.Client{Timeout: 2*time.Second, Transport: &http.Transport{TLSClientConfig: &tls.Config{RootCAs: roots, MinVersion: tls.VersionTLS12}}}
+	httpClient := &http.Client{Timeout: 2 * time.Second, Transport: &http.Transport{TLSClientConfig: &tls.Config{RootCAs: roots, MinVersion: tls.VersionTLS12}}}
 	defer httpClient.CloseIdleConnections()
 	waitDaemon := func() {
 		t.Helper()
@@ -499,7 +530,7 @@ func runFoundation(t *testing.T, mode, developerProvider string) {
 	}
 	var delivery struct {
 		Protocol, State, TaskID, ContextID string
-		Attempts int
+		Attempts                           int
 	}
 	wait(t, ctx, func() bool {
 		check(t, json.Unmarshal(runCLI("messages", "status", receipt.ID), &delivery))
@@ -513,13 +544,20 @@ func runFoundation(t *testing.T, mode, developerProvider string) {
 		t.Fatal("incorrect durable native execution reference")
 	}
 	assertNativeTurn(t, ctx, observer, chat, delivery.TaskID, daemonMarker, 2)
-	var state struct { Namespace, Key, Value string; Revision uint64 }
+	var state struct {
+		Namespace, Key, Value string
+		Revision              uint64
+	}
 	check(t, json.Unmarshal(runCLI("state", "get", "pi-foundation", "verdict"), &state))
 	if state.Namespace != "pi-foundation" || state.Key != "verdict" || state.Value != "approved" || state.Revision == 0 {
 		t.Fatal("missing actual MCP state write")
 	}
 	handoverID := fmt.Sprintf("%x", sha256.Sum256([]byte("reviewer\x00"+handoverKey)))
-	var handover struct { ID, Caller, Target, Text, Protocol, State string; Attempts int; Result json.RawMessage }
+	var handover struct {
+		ID, Caller, Target, Text, Protocol, State string
+		Attempts                                  int
+		Result                                    json.RawMessage
+	}
 	wait(t, ctx, func() bool {
 		check(t, json.Unmarshal(runCLI("messages", "status", handoverID), &handover))
 		switch handover.State {
@@ -533,9 +571,11 @@ func runFoundation(t *testing.T, mode, developerProvider string) {
 		!strings.Contains(string(handover.Result), "SIMULATED architect") || !strings.Contains(string(handover.Result), handoverText) {
 		t.Fatal("incorrect authenticated caller-scoped handover or A2A result")
 	}
-	var deliveries []struct { ID string }
+	var deliveries []struct{ ID string }
 	check(t, json.Unmarshal(runCLI("messages", "list", "--limit", "100"), &deliveries))
-	if len(deliveries) != 2 { t.Fatalf("expected two durable deliveries, got %d", len(deliveries)) }
+	if len(deliveries) != 2 {
+		t.Fatalf("expected two durable deliveries, got %d", len(deliveries))
+	}
 	if calls != nil && calls.Load() != 4 {
 		t.Fatalf("expected exactly four actual Pi inference requests, got %d", calls.Load())
 	}
