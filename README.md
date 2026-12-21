@@ -187,7 +187,7 @@ Review the [decision contract](examples/discussion-team/contract.md) first.
 
 <!-- discussion-contract:start -->
 ```sh
-agentiplex send lead --file contract.md --until-done --max-turns 6 --timeout 12m --wait
+agentiplex send lead --file contract.md --until-done --max-turns 6 --timeout 20m --wait
 ```
 <!-- discussion-contract:end -->
 
