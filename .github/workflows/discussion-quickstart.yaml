@@ -69,10 +69,10 @@ jobs:
             GOMODCACHE="$(go env GOMODCACHE)" GOCACHE="$(go env GOCACHE)" \
             go test -count=1 -v -timeout 50m ./tests/examples -run '^TestLiveTeam$' -args -live discussion -diagnostics-dir "$diagnostics"
       - name: Retain synthetic failure diagnostics
-        if: failure()
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: discussion-quickstart-failure-${{ github.run_attempt }}
           path: ${{ runner.temp }}/discussion-quickstart-diagnostics/failure-diagnostics.json
-          if-no-files-found: warn
+          if-no-files-found: ignore
           retention-days: 7

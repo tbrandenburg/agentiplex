@@ -26,7 +26,7 @@ const diagnosticLogBytes = 32 << 10
 
 type diagnosticDelivery struct {
 	ID, Target, State, Detail, TaskID, ContextID string
-	Kind, Caller string
+	Kind, Caller, ParentID string
 	ContractRound bool
 	Attempts, Polls, PollFailures int
 	UpdatedAt time.Time
@@ -37,7 +37,7 @@ type diagnosticDelivery struct {
 func deliveryDiagnostic(d core.Delivery) diagnosticDelivery {
 	out := diagnosticDelivery{
 		ID:d.ID, Target:d.Target, State:d.State, Detail:boundedDiagnostic(d.Detail,2048),
-		Kind:d.Kind, Caller:d.Caller, ContractRound:strings.HasPrefix(d.Text,"Agentiplex until-done request "),
+		Kind:d.Kind, Caller:d.Caller, ParentID:d.ParentID, ContractRound:strings.HasPrefix(d.Text,"Agentiplex until-done request "),
 		TaskID:string(d.TaskID), ContextID:d.ContextID, Attempts:d.Attempts, Polls:d.Polls,
 		PollFailures:d.PollFailures, UpdatedAt:d.UpdatedAt, LastObservedAt:d.LastObservedAt,
 	}
@@ -188,9 +188,11 @@ func (l *liveTeam) collectFailure(namespace,scenario string) teamFailureReport {
 
 // Called before process cleanup, including Fatal/Goexit and startup failure.
 // Diagnostic collection never changes the acceptance verdict.
-func (l *liveTeam) reportFailure(namespace,scenario string) {
-	if !l.t.Failed() { return }
-	report:=l.collectFailure(namespace,scenario)
+func (l *liveTeam) reportFailure() {
+	if !l.t.Failed() && !l.notVerified { return }
+	namespace,scenario:=l.diagNamespace,l.diagScenario
+	var report teamFailureReport
+	if l.report!=nil { report=*l.report } else { report=l.collectFailure(namespace,scenario) }
 	if report.NoteCalls!=nil { l.t.Logf("Observed MCP note-call counters (topic, not authenticated caller): %v",report.NoteCalls) }
 	for _,d:=range report.Deliveries {
 		if d.State!="completed" {

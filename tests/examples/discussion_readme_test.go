@@ -158,8 +158,11 @@ func verifyDiscussion(deliveries []core.Delivery, notes []core.Note, verdict, pr
 			return fmt.Errorf("missing or duplicate delivery ID")
 		}
 		seen[d.ID] = true
-		if d.State != "completed" || !(teamDelivery{Result: d.Result}).hasResult() {
+		if d.State != "completed" {
 			return fmt.Errorf("delivery %s (%s) did not complete with a result: %s", d.ID, d.Target, d.State)
+		}
+		if !(teamDelivery{Result: d.Result}).hasResult() {
+			return agentMiss("delivery %s (%s) did not complete with a result: %s", d.ID, d.Target, d.State)
 		}
 		switch d.Target {
 		case "lead":
@@ -169,7 +172,7 @@ func verifyDiscussion(deliveries []core.Delivery, notes []core.Note, verdict, pr
 			lead = d
 		case "expert", "critic":
 			if !strings.Contains(d.Text, discussionTopic) {
-				return fmt.Errorf("worker %s did not receive the original topic", d.Target)
+				return agentMiss("worker %s did not receive the original topic", d.Target)
 			}
 			workers[d.Target] = true
 		default:
@@ -177,21 +180,24 @@ func verifyDiscussion(deliveries []core.Delivery, notes []core.Note, verdict, pr
 		}
 	}
 	if lead.ID == "" || !workers["expert"] || !workers["critic"] {
-		return fmt.Errorf("missing lead, expert or critic result")
+		return agentMiss("missing lead, expert or critic result")
 	}
 	header := "lead: completed (" + lead.ID + ")"
 	_, body, ok := strings.Cut(verdict, "\n\n")
 	if !strings.Contains(verdict, header) || !ok || strings.TrimSpace(body) == "" {
 		return fmt.Errorf("send --wait did not print the lead verdict")
 	}
-	topics := map[string]bool{}
+	persisted, topics := map[string]bool{}, map[string]bool{}
 	for _, n := range notes {
-		if n.Key != "" && !n.At.IsZero() && strings.TrimSpace(n.Text) != "" &&
-			strings.Contains(printedNotes, "["+n.Topic+"] ") {
-			topics[n.Topic] = true
+		if n.Key != "" && !n.At.IsZero() && strings.TrimSpace(n.Text) != "" {
+			persisted[n.Topic] = true
+			if strings.Contains(printedNotes, "["+n.Topic+"] ") { topics[n.Topic] = true }
 		}
 	}
 	for _, role := range discussionRoles {
+		if !persisted[role] {
+			return agentMiss("missing persisted or printed %s notes", role)
+		}
 		if !topics[role] {
 			return fmt.Errorf("missing persisted or printed %s notes", role)
 		}

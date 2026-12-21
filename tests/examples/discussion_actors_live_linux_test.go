@@ -68,8 +68,9 @@ func runDiscussionActors(l *liveTeam,dir string,authenticatedProtocol string) {
 				if err=json.Unmarshal([]byte(strings.TrimPrefix(sc.Text(),"data: ")),&ev);err!=nil{resp.Body.Close();watchErr<-err;return}
 				if ev.Operation=="ready"{select{case ready<-struct{}{}:default:};continue}
 				if ev.Entry==nil{continue}
-				if ev.Entry.Key=="objective" && (ev.Entry.Value==nil || *ev.Entry.Value!=*objective.Value || ev.Entry.Revision!=objective.Revision){
-					resp.Body.Close();watchErr<-fmt.Errorf("approved objective changed");return
+				if ev.Entry.Key=="objective"{
+					if err=guardedDrift(ev.Entry.Value,ev.Entry.Revision,*objective.Value,objective.Revision);err!=nil{resp.Body.Close();watchErr<-err;return}
+					continue
 				}
 				if ev.Entry.Key!="contract"{continue}
 				select{case updates<-*ev.Entry:case <-ctx.Done():resp.Body.Close();return}
@@ -109,7 +110,7 @@ func runDiscussionActors(l *liveTeam,dir string,authenticatedProtocol string) {
 		select{
 		case <-health.C:
 			if err:=l.requiredProcessError();err!=nil{t.Fatal(err)}
-		case e:=<-watchErr:t.Fatal(e)
+		case e:=<-watchErr:l.finish(e)
 		case <-ctx.Done():
 			// Compare the last observed revision with the durable record. A
 			// missed watch update must not be mistaken for an actor stall.
@@ -119,7 +120,7 @@ func runDiscussionActors(l *liveTeam,dir string,authenticatedProtocol string) {
 			} else if actual.Value != nil {
 				t.Logf("Stalled durable contract (revision %d, last observed %d):\n%s", actual.Revision, revision, *actual.Value)
 			}
-			t.Fatal("actor-owned contract stalled; ordinary wait observes only first turn")
+			l.miss("actor-owned contract stalled; ordinary wait observes only first turn")
 		case entry:=<-updates:
 			if entry.Value==nil{t.Fatal("contract deleted")}
 			if entry.Revision==revision{continue}
@@ -127,8 +128,9 @@ func runDiscussionActors(l *liveTeam,dir string,authenticatedProtocol string) {
 			// update. Otherwise a failed ownership check hides its evidence.
 			t.Logf("Observed living Markdown contract (revision %d):\n%s",entry.Revision,*entry.Value)
 			next,err:=parseDiscussionActorMarkdown(*entry.Value)
-			if entry.Revision<revision || err!=nil{t.Fatal("invalid actor Markdown revision",err)}
-			if err:=verifyDiscussionActorTransition(current,next);err!=nil{t.Fatal(err)}
+			if entry.Revision<revision{t.Fatal("actor Markdown revision regressed")}
+			if err!=nil{l.miss("invalid actor Markdown revision: %v",err)}
+			if err:=verifyDiscussionActorTransition(current,next);err!=nil{l.finish(agentMiss("%w",err))}
 			t.Logf("Actor contract revision %d: %s -> %s (%s, draft %d, review %s, checked %v)",entry.Revision,current.Owner,next.Owner,next.Status,next.Draft.Version,next.Review.Decision,next.Checked)
 			current,revision=next,entry.Revision
 		}
@@ -137,7 +139,7 @@ func runDiscussionActors(l *liveTeam,dir string,authenticatedProtocol string) {
 	for{
 		if ctx.Err()!=nil{t.Fatal("outstanding work at contract closure")}
 		if err:=l.requiredProcessError();err!=nil{t.Fatal(err)}
-		select{case e:=<-watchErr:t.Fatal(e);default:}
+		select{case e:=<-watchErr:l.finish(e);default:}
 		var summaries []core.DeliverySummary
 		if err:=l.get(l.api+"/api/v1/deliveries?limit=100",&summaries);err!=nil || len(summaries)>=100{t.Fatal("cannot inspect complete delivery set",err)}
 		if len(summaries)>len(prior)+len(current.Handoffs)+1{t.Fatal("unexpected extra activation")}
@@ -164,7 +166,10 @@ func runDiscussionActors(l *liveTeam,dir string,authenticatedProtocol string) {
 	if err!=nil || !reflect.DeepEqual(closed,current){t.Fatal("closed Markdown contract rewritten",err)}
 	t.Logf("Final living Markdown contract:\n%s",*final.Value)
 	var unchanged core.StateEntry
-	if err:=l.get(l.api+"/api/v1/state/discussion-actors/objective",&unchanged);err!=nil || unchanged.Value==nil || *unchanged.Value!=*objective.Value || unchanged.Revision!=objective.Revision{t.Fatal("approved objective changed",err)}
+	if err:=l.get(l.api+"/api/v1/state/discussion-actors/objective",&unchanged);err!=nil || unchanged.Value==nil || *unchanged.Value!=*objective.Value || unchanged.Revision!=objective.Revision{
+		if err!=nil{t.Fatal(err)}
+		l.finish(guardedDrift(unchanged.Value,unchanged.Revision,*objective.Value,objective.Revision))
+	}
 	run(lines[2]+" --idempotency-key "+rootKey,30*time.Second)
 	var after []core.DeliverySummary
 	if err:=l.get(l.api+"/api/v1/deliveries?limit=100",&after);err!=nil || len(after)!=len(prior)+len(deliveries){t.Fatal("reattachment created additional work",err)}

@@ -4,6 +4,7 @@ package examples_test
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -20,7 +21,8 @@ func runDiscussionQuickstart(t *testing.T) {
 	blocks := discussionCommands(t)
 	l := newLiveRun(t, "discussion-team")
 	l.api = "http://127.0.0.1:8080"
-	defer l.reportFailure("discussion", "discussion")
+	l.diagNamespace, l.diagScenario = "discussion", "discussion"
+	defer l.reportFailure()
 	// The workflow executes the README's build/install commands. Ensure
 	// native commands resolve to the binaries from this checkout, not an
 	// unrelated older system install. Do not modify PATH or install here.
@@ -133,7 +135,7 @@ func runDiscussionQuickstart(t *testing.T) {
 		t.Fatalf("README commands failed: send --wait: %v; notes list: %v",sendErr,notesErr)
 	}
 	if err := verifyDiscussion(deliveries,notes,string(verdict),string(printed)); err != nil {
-		t.Fatal(err)
+		l.finish(err)
 	}
 	t.Log("PASS: exact README commands, three real completed agents, readable verdict and all three durable note topics.")
  runDiscussionContract(l,dir)
@@ -145,7 +147,7 @@ func runDiscussionContract(l *liveTeam,dir string){
  command:=discussionContractCommand(t)
  out,err:=l.observeCommand(dir,21*time.Minute,l.env,"bash","-ec","exec "+command)
  t.Logf("Until-done result: %.4000q",out)
- if err!=nil{t.Fatalf("native until-done command: %v",err)}
+ if err!=nil{l.finish(fmt.Errorf("native until-done command: %w",l.untilDoneOutcome(err)))}
  var summaries []core.DeliverySummary
  if err=l.get(l.api+"/api/v1/deliveries?limit=100",&summaries);err!=nil||len(summaries)>=100{t.Fatal("cannot inspect complete delivery set",err)}
  var root core.Delivery
@@ -156,7 +158,8 @@ func runDiscussionContract(l *liveTeam,dir string){
    if err=l.get(l.api+"/api/v1/deliveries/"+s.ID,&root);err!=nil{t.Fatal(err)}
   }
  }
- if root.Target!="lead"||root.Text!=string(l.read("contract.md"))||root.Follow==nil||root.Follow.Resolution==nil||root.Follow.Resolution.Outcome!="done"||root.Follow.Options.NudgeSeconds!=0||len(root.Follow.Turns)<2||len(root.Result)==0{t.Fatal("missing native multi-turn resolution")}
+ if root.Target!="lead"||root.Text!=string(l.read("contract.md"))||root.Follow==nil||root.Follow.Options.NudgeSeconds!=0||len(root.Result)==0{t.Fatal("invalid native until-done record")}
+ if followUnresolved(root){l.miss("missing native multi-turn resolution")}
  var first core.Delivery
  for i,id:=range root.Follow.Turns{
   var d core.Delivery
@@ -165,30 +168,32 @@ func runDiscussionContract(l *liveTeam,dir string){
  }
  var baseline,final struct{DraftDelivery,ReviewDelivery,Finding,Recommendation string;Accepted bool}
  var baselineState,finalState core.StateEntry
- if err=l.get(l.api+"/api/v1/state/discussion-contract/baseline",&baselineState);err!=nil{t.Fatal("missing baseline checkpoint:",err)}
+ if err=l.get(l.api+"/api/v1/state/discussion-contract/baseline",&baselineState);err!=nil{l.stateMiss("missing baseline checkpoint",err)}
  if baselineState.Value==nil{t.Fatal("baseline checkpoint has no value")}
- if err=json.Unmarshal([]byte(*baselineState.Value),&baseline);err!=nil{t.Fatalf("invalid baseline checkpoint JSON (revision %d, %d bytes): %v",baselineState.Revision,len(*baselineState.Value),err)}
- if err=l.get(l.api+"/api/v1/state/discussion-contract/final",&finalState);err!=nil{t.Fatal("missing final evidence:",err)}
+ if err=json.Unmarshal([]byte(*baselineState.Value),&baseline);err!=nil{l.miss("invalid baseline checkpoint JSON (revision %d, %d bytes): %v",baselineState.Revision,len(*baselineState.Value),err)}
+ if err=l.get(l.api+"/api/v1/state/discussion-contract/final",&finalState);err!=nil{l.stateMiss("missing final evidence",err)}
  if finalState.Value==nil{t.Fatal("final evidence has no value")}
- if err=json.Unmarshal([]byte(*finalState.Value),&final);err!=nil{t.Fatalf("invalid final evidence JSON (revision %d, %d bytes): %v",finalState.Revision,len(*finalState.Value),err)}
+ if err=json.Unmarshal([]byte(*finalState.Value),&final);err!=nil{l.miss("invalid final evidence JSON (revision %d, %d bytes): %v",finalState.Revision,len(*finalState.Value),err)}
  if baselineState.UpdatedAt.After(first.UpdatedAt){
-  t.Fatalf("baseline checkpoint persisted after first activation: baseline=%s first=%s",baselineState.UpdatedAt,first.UpdatedAt)
+  l.miss("baseline checkpoint persisted after first activation: baseline=%s first=%s",baselineState.UpdatedAt,first.UpdatedAt)
  }
  if !strings.Contains(strings.ToLower(baseline.Finding),"recovery"){
-  t.Fatal("baseline.finding does not explicitly identify missing recovery")
+  l.miss("baseline.finding does not explicitly identify missing recovery")
  }
  if !final.Accepted{
-  t.Fatal("final.accepted is not true")
+  l.miss("final.accepted is not true")
  }
  if !strings.Contains(strings.ToLower(final.Recommendation),"recovery"){
-  t.Fatal("final.recommendation does not explicitly identify failure recovery")
+  l.miss("final.recommendation does not explicitly identify failure recovery")
  }
  used:=map[string]bool{}
  for i,item:=range []struct{id,target string}{{baseline.DraftDelivery,"expert"},{baseline.ReviewDelivery,"critic"},{final.DraftDelivery,"expert"},{final.ReviewDelivery,"critic"}}{
   var d core.Delivery
-  if item.id==""||used[item.id]||l.get(l.api+"/api/v1/deliveries/"+item.id,&d)!=nil||d.Target!=item.target||d.State!="completed"||!(teamDelivery{Result:d.Result}).hasResult(){t.Fatal("invalid distinct worker evidence",item.target,item.id)}
+  if item.id==""||used[item.id]{l.miss("invalid distinct worker evidence %s %s",item.target,item.id)}
+  if err=l.get(l.api+"/api/v1/deliveries/"+item.id,&d);err!=nil{t.Fatal(err)}
+  if d.Target!=item.target||d.State!="completed"||!(teamDelivery{Result:d.Result}).hasResult(){l.miss("invalid distinct worker evidence %s %s",item.target,item.id)}
   used[item.id]=true
-  if d.UpdatedAt.Before(root.Follow.StartedAt)||(i<2&&d.UpdatedAt.After(first.UpdatedAt))||(i>=2&&!d.UpdatedAt.After(first.UpdatedAt)){t.Fatal("worker evidence outside expected checkpoint",item.id)}
+  if d.UpdatedAt.Before(root.Follow.StartedAt)||(i<2&&d.UpdatedAt.After(first.UpdatedAt))||(i>=2&&!d.UpdatedAt.After(first.UpdatedAt)){l.miss("worker evidence outside expected checkpoint %s",item.id)}
  }
  t.Log("PASS: same three agents, native until-done without nudges, independent incomplete checkpoint and revised acceptance.")
 }

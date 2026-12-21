@@ -78,10 +78,10 @@ jobs:
             AGENTIPLEX_LIVE_ACP_MODEL_CONFIG="$config" \
             make live-check LIVE_ARGS="-prompt-timeout 10m -seconds 900 -diagnostics-dir '$diagnostics'"
       - name: Retain synthetic failure diagnostics
-        if: failure()
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: hybrid-team-failure-${{ github.run_attempt }}
           path: ${{ runner.temp }}/hybrid-team-diagnostics/failure-diagnostics.json
-          if-no-files-found: warn
+          if-no-files-found: ignore
           retention-days: 7

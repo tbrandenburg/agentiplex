@@ -69,10 +69,10 @@ jobs:
             AGENTIPLEX_LIVE_ACP_MODEL_CONFIG="$config" \
             go test -count=1 -v -timeout 45m ./tests/examples -run '^TestLiveTeam$' -args -live "$OBJECTIVE" -seconds "$seconds" -diagnostics-dir "$diagnostics"
       - name: Retain synthetic failure diagnostics
-        if: failure()
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: repository-team-${{ matrix.objective }}-failure-${{ github.run_attempt }}
           path: ${{ runner.temp }}/repository-team-diagnostics/failure-diagnostics.json
-          if-no-files-found: warn
+          if-no-files-found: ignore
           retention-days: 7

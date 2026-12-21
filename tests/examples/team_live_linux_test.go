@@ -51,6 +51,9 @@ type liveTeam struct {
 	daemon *liveProcess
 	processes []*liveProcess
 	noteTrace *noteTrace
+	diagNamespace, diagScenario string
+	report *teamFailureReport // collected once by finish
+	notVerified bool // model-noncompliance skip; diagnostics are still exported
 }
 
 func newLiveRun(t *testing.T, example string) *liveTeam {
@@ -317,7 +320,7 @@ func (l *liveTeam) awaitEvidence(id,namespace,objective string,revision uint64,s
 	raw,err:=json.MarshalIndent(map[string]any{"root":root,"deliveries":deliveries,"state":state,"objective_revision":revision},"","  ")
 	if err!=nil { l.t.Fatal(err) }
 	writeTeamFile(l.t,filepath.Join(l.run,"evidence.json"),string(raw))
-	if err=verifyTeamEvidence(root,deliveries,state,objective,revision,scenario);err!=nil { l.t.Fatal(err) }
+	if err=verifyTeamEvidence(root,deliveries,state,objective,revision,scenario);err!=nil { l.finish(err) }
 	// Exercise the documented result commands against the already verified
 	// durable work. Reattaching must not create another submission.
 	waited:=teamCLI[teamDelivery](l,"messages","wait",id,"--json")
@@ -329,7 +332,8 @@ func (l *liveTeam) awaitEvidence(id,namespace,objective string,revision uint64,s
 }
 
 func (l *liveTeam) repository(scenario,prompt string,seconds int) {
-	defer l.reportFailure("repository",scenario)
+	l.diagNamespace,l.diagScenario="repository",scenario
+	defer l.reportFailure()
 	ws:=filepath.Join(l.run,"workspace")
 	config:=filepath.Join(ws,"opencode.json")
 	writeTeamFile(l.t,config,string(l.read("opencode.json")))
@@ -405,12 +409,13 @@ func (l *liveTeam) repository(scenario,prompt string,seconds int) {
 	if initial.Value!=objective || initial.Revision==0 { l.t.Fatal("operator objective publication failed") }
 	root:=teamCLI[teamDelivery](l,"send","pm",objective,"--idempotency-key","repository-objective")
 	l.awaitEvidence(root.ID,"repository",objective,initial.Revision,scenario,seconds)
-	if err:=verifyTeamWorkspace(ws,base,scenario);err!=nil { l.t.Fatal(err) }
+	if err:=verifyTeamWorkspace(ws,base,scenario);err!=nil { l.finish(err) }
 	l.t.Log("PASS:",scenario,"objective; independent workspace checks passed.")
 }
 
 func (l *liveTeam) autonomous(prompt string,seconds int) {
-	defer l.reportFailure("review","autonomous")
+	l.diagNamespace,l.diagScenario="review","autonomous"
+	defer l.reportFailure()
 	reg,err:=core.ParseRegistry(l.read("team.yaml"))
 	if err!=nil { l.t.Fatal(err) }
 	port:=func(name string)string{
