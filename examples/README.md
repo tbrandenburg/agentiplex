@@ -151,3 +151,5 @@ often not a configuration problem. Retry the launch before changing configuratio
 - Stop only the processes you started, by PID; delete the run directory afterwards.
 
 Guides: [repository-team](repository-team/README.md), [autonomous-team](autonomous-team/README.md).
+
+Before running these full-access agents, read [Safe operation and intervention](../docs/DEPLOYMENT.md#safe-operation-and-intervention).
