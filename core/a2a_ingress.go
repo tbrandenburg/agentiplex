@@ -27,6 +27,11 @@ func (b *Bus) SendMessage(ctx context.Context, req *a2a.SendMessageRequest) (a2a
 	if len(msg.ReferenceTasks) != 0 || len(msg.Extensions) != 0 || len(msg.Metadata) != 0 || len(req.Metadata) != 0 {
 		return nil, a2a.NewError(a2a.ErrUnsupportedOperation, "message extensions, references and metadata are not supported")
 	}
+	objective := msg.TaskID == "" && len(msg.Parts) == 1 && msg.Parts[0] != nil && msg.Parts[0].Text() != ""
+	outputMode := "application/json"
+	if objective {
+		outputMode = "text/plain"
+	}
 	if req.Config != nil {
 		if req.Config.PushConfig != nil {
 			return nil, a2a.ErrPushNotificationNotSupported
@@ -37,7 +42,7 @@ func (b *Bus) SendMessage(ctx context.Context, req *a2a.SendMessageRequest) (a2a
 		if len(req.Config.AcceptedOutputModes) > 0 {
 			allowed := false
 			for _, mode := range req.Config.AcceptedOutputModes {
-				if mode == "application/json" {
+				if mode == outputMode {
 					allowed = true
 				}
 			}
@@ -52,6 +57,9 @@ func (b *Bus) SendMessage(ctx context.Context, req *a2a.SendMessageRequest) (a2a
 			return nil, err
 		}
 		return b.awaitIngress(ctx, req, d)
+	}
+	if objective {
+		return b.sendObjective(ctx, req)
 	}
 	if msg.ContextID != "" {
 		return nil, a2a.ErrUnsupportedOperation
@@ -153,6 +161,9 @@ func (b *Bus) GetTask(ctx context.Context, req *a2a.GetTaskRequest) (*a2a.Task, 
 
 // The bus owns the task and context; downstream IDs are correlation metadata.
 func ingressTask(d Delivery, history *int) *a2a.Task {
+	if isObjective(d) {
+		return objectiveTask(d, history)
+	}
 	state := a2a.TaskStateFailed
 	switch d.State {
 	case "preparing", "queued":

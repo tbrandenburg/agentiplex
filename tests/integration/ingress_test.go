@@ -183,7 +183,7 @@ func TestA2AIngressBlockingAndErrors(t *testing.T) {
 	if _, err := c.SendMessage(ctx, sendRequest("unknown", "missing", "text", true)); !errors.Is(err, a2a.ErrInvalidParams) {
 		t.Fatalf("unknown target: %v", err)
 	}
-	invalid := &a2a.SendMessageRequest{Message: a2a.NewMessage(a2a.MessageRoleUser, a2a.NewTextPart("not a routing request"))}
+	invalid := &a2a.SendMessageRequest{Message: a2a.NewMessage(a2a.MessageRoleUser, a2a.NewDataPart(map[string]any{"text": "not a routing request"}))}
 	if _, err := c.SendMessage(ctx, invalid); !errors.Is(err, a2a.ErrInvalidParams) {
 		t.Fatalf("invalid input: %v", err)
 	}

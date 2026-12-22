@@ -52,19 +52,40 @@ func normalizeFollow(o FollowOptions) (FollowOptions, error) {
 // dedicated, initially idle daemon: ordinary delegated calls do not yet carry
 // a request correlation ID. One active request owns this conservative scope.
 func (b *Bus) SendUntilDone(ctx context.Context, target, text, key string, o FollowOptions) (Delivery, error) {
+	if !validKey(key) {
+		return Delivery{}, ErrInvalid
+	}
+	return b.startFollow(ctx, target, text, o, followSpec{id: sendID(callerID(ctx), key)})
+}
+
+// followSpec carries what differs for a native A2A team objective: the
+// responsible agent is derived from the team setup, not supplied by the caller.
+type followSpec struct {
+	id, ingress, taskContext string
+	route                    bool
+}
+
+func (b *Bus) startFollow(ctx context.Context, target, text string, o FollowOptions, spec followSpec) (Delivery, error) {
 	o, err := normalizeFollow(o)
-	if err != nil || !validKey(key) || strings.TrimSpace(text) == "" || len(text) > 60<<10 {
+	if err != nil || strings.TrimSpace(text) == "" || len(text) > 60<<10 {
 		return Delivery{}, ErrInvalid
 	}
 	if p, ok := security.PrincipalFrom(ctx); ok && p.Role != security.RoleOperator {
 		return Delivery{}, ErrInvalid
 	}
-	id := sendID(callerID(ctx), key)
+	id := spec.id
+	assigned := ""
+	if _, e := b.rawDelivery(id); spec.route && errors.Is(e, ErrNotFound) {
+		// Probing may block on the network, so it runs outside the admission lock.
+		if target, assigned, err = b.objectiveTarget(ctx); err != nil {
+			return Delivery{}, err
+		}
+	}
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	old, err := b.rawDelivery(id)
 	if err == nil {
-		if old.Follow == nil || old.Kind != "until-done" || old.Caller != callerID(ctx) || old.Target != target || old.Text != text || old.Follow.Options != o {
+		if old.Follow == nil || old.Kind != "until-done" || old.Caller != callerID(ctx) || (!spec.route && old.Target != target) || old.Text != text || old.Follow.Options != o || old.IngressMessageID != spec.ingress || old.TaskContext != spec.taskContext {
 			return Delivery{}, ErrConflict
 		}
 		b.wakeFollow()
@@ -97,7 +118,7 @@ func (b *Bus) SendUntilDone(ctx context.Context, target, text, key string, o Fol
 		return Delivery{}, err
 	}
 	now := time.Now().UTC()
-	d := Delivery{ID: id, Kind: "until-done", Caller: callerID(ctx), Target: target, Text: text, State: "continuing", UpdatedAt: now, Follow: &FollowThrough{Options: o, StartedAt: now, Deadline: now.Add(time.Duration(o.TimeoutSeconds) * time.Second), Turns: []string{}}}
+	d := Delivery{ID: id, Kind: "until-done", Caller: callerID(ctx), Target: target, AssignedAgent: assigned, IngressMessageID: spec.ingress, TaskContext: spec.taskContext, Text: text, State: "continuing", UpdatedAt: now, Follow: &FollowThrough{Options: o, StartedAt: now, Deadline: now.Add(time.Duration(o.TimeoutSeconds) * time.Second), Turns: []string{}}}
 	d.bind(a.binding())
 	raw, err := json.Marshal(d)
 	if err != nil {
