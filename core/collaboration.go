@@ -287,13 +287,30 @@ func (b *Bus) prepareRecipient(ctx context.Context, d *Delivery) (ready, busy bo
 	if len(d.Members) == 0 {
 		return false, false, nil
 	}
-	for i := 0; i < len(d.Members); i++ {
+	return b.pickMember(ctx, d.Members, start, active, func(index int, member string, a Agent) (bool, bool, error) {
+		candidate := *d
+		candidate.AssignedAgent = member
+		candidate.bind(a.binding())
+		ok, occupied, e := b.claimRecipient(ctx, &candidate, index)
+		if ok {
+			*d = candidate
+		}
+		return ok, occupied, e
+	})
+}
+
+// pickMember is the one pool member selection: starting at the rotation
+// cursor it skips unregistered members, members whose runtime has reserved
+// capacity and unreachable members, and offers each remaining one to claim
+// until a claim succeeds. It reports whether one was picked, else whether any
+// member was busy.
+func (b *Bus) pickMember(ctx context.Context, members []string, start int, active map[string]bool, claim func(index int, member string, a Agent) (ok, occupied bool, err error)) (picked, busy bool, err error) {
+	for i := 0; i < len(members); i++ {
 		if ctx.Err() != nil {
 			return false, false, ctx.Err()
 		}
-		index := (start + i) % len(d.Members)
-		member := d.Members[index]
-		a, e := b.Agent(member)
+		index := (start + i) % len(members)
+		a, e := b.Agent(members[index])
 		if errors.Is(e, ErrNotFound) {
 			continue
 		}
@@ -307,15 +324,11 @@ func (b *Bus) prepareRecipient(ctx context.Context, d *Delivery) (ready, busy bo
 		if !b.probe(ctx, a.binding()) {
 			continue
 		}
-		candidate := *d
-		candidate.AssignedAgent = member
-		candidate.bind(a.binding())
-		ok, occupied, e := b.claimRecipient(ctx, &candidate, index)
+		ok, occupied, e := claim(index, members[index], a)
 		if e != nil {
 			return false, false, e
 		}
 		if ok {
-			*d = candidate
 			return true, false, nil
 		}
 		busy = busy || occupied

@@ -166,8 +166,14 @@ and the context ID is `ctx-<taskId>`.
 
 Bootstrap convention (no coordinator role, no caller-supplied target):
 
-1. Exactly one pool configured: the first reachable member (sorted by ID)
-   receives the activation and is the agent authorized to resolve.
+1. Exactly one pool configured: the pool is the team's set of entry
+   candidates. The member is chosen by the same capacity-aware, rotating
+   selection as pool dispatch (members with reserved capacity or unreachable
+   endpoints are skipped). It receives the activation and is the only agent
+   authorized to resolve. Only one objective runs at a time, so a team with
+   open work or no free member rejects the objective as "one objective at a
+   time" and nothing is created; a replayed messageId returns the existing
+   task without selecting again.
 2. No pool and exactly one registered agent: that agent receives it.
 3. Otherwise the message is rejected (`UnsupportedOperation`) and nothing is
    created. Multiple pools or several agents without a pool are never guessed.
