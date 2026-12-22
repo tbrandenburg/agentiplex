@@ -1,6 +1,7 @@
 server:
   listen: "127.0.0.1:8080"
   # public_url: "http://127.0.0.1:8080" # defaults to actual loopback listener
+  # allowed_browser_origins: ["https://app.example"] # exact origins for browser A2A HTTP+JSON/card access; empty disables CORS
   trusted_network: false # isolated demo only; not needed with authentication
   tls_cert_file: ""
   tls_key_file: ""

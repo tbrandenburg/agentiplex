@@ -1,6 +1,91 @@
 # Native A2A ingress
 
-Agentiplex exposes an A2A 1.0 JSON-RPC endpoint at `/a2a` and its own Agent Card at `/.well-known/agent-card.json`. The official Go SDK supplies the transport.
+Agentiplex exposes A2A 1.0 over two bindings and its own Agent Card at `/.well-known/agent-card.json`. The official Go SDK supplies both transports; see [Protocol bindings](#protocol-bindings).
+
+## Protocol bindings
+
+The Agent Card advertises two interfaces, both A2A version 1.0 and both served by the same request handler, so they share admission, caller identity, durable task records, `messageId` idempotency (an identical retry across bindings returns the same task; a conflicting payload is `InvalidParams`) and protocol errors.
+
+| Binding | Interface URL | Routes |
+|---|---|---|
+| JSON-RPC | `<public_url>/a2a` | `SendMessage`, `SendStreamingMessage`, `GetTask`, `ListTasks`, `CancelTask`, `SubscribeToTask` |
+| HTTP+JSON | `<public_url>/a2a/rest` | `POST /message:send`, `POST /message:stream`, `GET /tasks/{id}`, `GET /tasks`, `POST /tasks/{id}:cancel`, `GET /tasks/{id}:subscribe` (relative to the interface URL) |
+
+Supported on both: `SendMessage`, `SendStreamingMessage`, `GetTask`, `ListTasks`, `CancelTask` and `SubscribeToTask`; the card advertises `streaming`. Not supported on either (standard errors): push notifications and the extended card; the card advertises neither.
+
+## Team-objective skill
+
+Send an objective as ordinary text; no target, extension or Agentiplex SDK is needed. The team collaborates and its own verdict is returned as a text artifact of one A2A task.
+
+```sh
+# JSON-RPC
+curl -fsS http://127.0.0.1:8080/a2a -H 'Content-Type: application/json' -H 'A2A-Version: 1.0' -d '{
+  "jsonrpc":"2.0","id":1,"method":"SendMessage",
+  "params":{"message":{"messageId":"obj-1","role":"ROLE_USER","parts":[{"text":"Review this architecture and recommend."}]},"configuration":{"returnImmediately":true}}
+}'
+# HTTP+JSON, streaming (SSE): initial task, status updates, final artifact and terminal status
+curl -N http://127.0.0.1:8080/a2a/rest/message:stream -H 'Content-Type: application/json' -H 'A2A-Version: 1.0' -d '{
+  "message":{"messageId":"obj-2","role":"ROLE_USER","parts":[{"text":"Review this architecture and recommend."}]}}'
+# Re-attach, list, cancel
+curl -N http://127.0.0.1:8080/a2a/rest/tasks/TASK_ID:subscribe -H 'A2A-Version: 1.0'
+curl -fsS http://127.0.0.1:8080/a2a/rest/tasks -H 'A2A-Version: 1.0'
+curl -fsS -X POST http://127.0.0.1:8080/a2a/rest/tasks/TASK_ID:cancel -H 'A2A-Version: 1.0'
+```
+
+**Bootstrap convention.** The first message goes to the first reachable member (by sorted ID) of the only configured pool, otherwise to the only registered agent. With neither, the request is rejected as unsupported; nothing is guessed or broadcast. The receiving agent and its teammates decide how to collaborate. Individual completed deliveries never complete the task: the objective completes only when an authorized participant explicitly resolves it (MCP/CLI).
+
+| Objective state | A2A task state |
+|---|---|
+| submitted / working (including later turns) | SUBMITTED / WORKING |
+| resolved done (verdict is the text artifact) | COMPLETED |
+| resolved blocked or uncertain, or follow-through exhausted | FAILED (status message explains; never INPUT_REQUIRED) |
+| canceled by the caller | CANCELED |
+
+**Streaming.** `SendStreamingMessage` and `SubscribeToTask` emit the current task, status updates, then the verdict artifact and terminal status, and end at a terminal state. Closing the connection never cancels work: re-attach with `SubscribeToTask`. Subscribing to a terminal task is `UnsupportedOperation`; use `GetTask`. Blocking `SendMessage` and `GetTask` show the same final result.
+
+**Cancel and list.** `CancelTask` succeeds only while no admitted work is running; otherwise `TaskNotCancelable` and the work stays visible (no false cancellation, no downstream replay). `ListTasks` is caller-scoped, newest first, paged, and filterable by context, status and timestamp.
+
+**Limits.** One open objective at a time; a second is `UnsupportedOperation`. In secure mode only the operator may submit objectives. A new objective in an existing `contextId` is a new task. Duplicate `messageId` returns the same task; conflicting text is `InvalidParams`.
+
+### Browser access (CORS)
+
+CORS is off by default. `server.allowed_browser_origins` (`AGENTIPLEX_SERVER_ALLOWED_BROWSER_ORIGINS`, comma separated) lists exact origins (`scheme://host[:port]`, no path, no wildcard; validated at start-up). Only the Agent Card and the HTTP+JSON routes are affected; JSON-RPC and every other route stay closed to browsers. For a listed origin the server answers preflights (`Authorization`, `Content-Type`, `A2A-Version`, `A2A-Extensions`; `GET, POST, OPTIONS`; `Max-Age` 600) and echoes that origin with `Vary: Origin`. Other origins get no CORS headers (preflight: 403). Credentials are never relaxed: in authenticated deployments the preflight is the only unauthenticated request, actual requests still need TLS and a bearer credential, and an origin outside the list keeps being refused for mutations.
+
+## Independent clients: Agentilogue and assistant-ui
+
+Agentiplex is one standard A2A agent; any A2A client may use it with no Agentiplex-specific code. Two unmodified clients were exercised against a real daemon. **Verified** and **not verified** results are listed separately.
+
+### Quickstart (provider-free)
+
+Prerequisite: the daemon must list the client's browser origin (see [Browser access](#browser-access-cors)). A browser reaches only the Agent Card and the HTTP+JSON routes, never JSON-RPC.
+
+```sh
+# one registered agent is the bootstrap target; the origin is the Agentilogue page origin
+AGENTIPLEX_SERVER_ALLOWED_BROWSER_ORIGINS=http://127.0.0.1:3000 agentiplexd --listen 127.0.0.1:8080 --mcp
+agentiplex register lead http://127.0.0.1:8001
+```
+
+In Agentilogue open **Agents > Add agent**, protocol **A2A**, URL `http://127.0.0.1:8080` (the card is found at `/.well-known/agent-card.json`), authentication None, save, choose it under **Run with** and send a plain text objective. Agentilogue picks the card's HTTP+JSON interface first.
+
+### Verified (2026-12-22)
+
+| Item | Version |
+|---|---|
+| Agentiplex | `agentiplexd v0.2.9-0.20261222105602-9ea2f5fed7b3` (commit `9ea2f5f`), embedded JetStream, Linux |
+| Agentilogue | 0.2.12, commit `eef6a682f26c8471ed1b8ceb81ea6e6e576486df`, `next start`, Node 24.22.1, Bun 1.4.4 |
+| `@assistant-ui/react-a2a` | 0.2.54 (the version Agentilogue pins) |
+
+- **Agentilogue, unmodified, via the Agents dialog:** the card was discovered ("A2A ready"), a plain objective with no target ran as one task and the final verdict artifact rendered (`completed`, 1 artifact). A second objective whose agent resolved `blocked` ended `failed` with the blocker text and an error banner. The lead was a scripted provider-free stand-in that replied in turn 1 and resolved through the real MCP `resolve_request` tool in turn 2, so the verdict was distinct from the first-turn reply. The page origin is cross-origin and only HTTP+JSON is CORS-enabled, so this run necessarily used HTTP+JSON. Screenshots were taken locally under `.playwright-mcp/` and are not committed.
+- **Unmodified `A2AClient`:** [tests/interop/assistant-ui](../tests/interop/assistant-ui/README.md) (`make a2a-interop-check`, optional, not in CI) verifies card discovery, `message:stream` (task, status updates, verdict artifact, terminal status), `GetTask`, stream abort followed by `:subscribe` re-attach while the task kept running, `ListTasks`, a refused cancel of a terminal task (`FAILED_PRECONDITION`) and a blocked objective ending `failed`.
+- **Go CI regression, no provider:** `tests/integration/a2a_browser_client_wire_test.go` (client request shapes, preflight for every route, error bodies, refused cancel leaves the task visible) plus the existing HTTP+JSON and objective tests.
+
+### Not verified, and limits
+
+- **Real model-backed multi-agent Agentilogue run: not done.** It needs the OpenCode gateways and model credentials of the [three-agent quickstart](../README.md#three-real-agents). The intended procedure is that quickstart plus the steps above with the lead resolving through `agentiplex_resolve_request`; until run, evidence of collaboration beyond the scripted lead is absent.
+- **JSON-RPC through Agentilogue: not exercised** (it prefers HTTP+JSON and JSON-RPC is closed to browsers by design). JSON-RPC is covered only by the Go SDK client tests.
+- **Bearer auth through Agentilogue/assistant-ui: not exercised** (secure mode requires HTTPS and tokens). Server-side secure behavior is covered by Go tests.
+- **Input-required:** objectives never emit it. **Cancel:** only while no admitted work runs, otherwise `TaskNotCancelable` and the task stays visible. **Disconnect:** aborting a client request neither cancels nor replays work; re-attach with `:subscribe` by task ID (verified with `A2AClient`). Agentilogue does not restore task IDs after a reload and treats Stop/error as an unknown outcome (its own documented experimental limit); recovery is a server/API property, not a UI guarantee.
+- Not a conformance claim: the A2A TCK was not run.
 
 ## Direct-send skill
 
@@ -10,7 +95,7 @@ The input is one native A2A data part with exactly these fields:
 {"operation":"send","target":"architect","text":"Review requirement 42"}
 ```
 
-Use a fresh user-role A2A message with a unique messageId. A2A 1.0 JSON-RPC is the supported binding. The structured payload is Agentiplex's application skill contract, not an A2A routing extension or transport standard.
+Use a fresh user-role A2A message with a unique messageId. Both A2A 1.0 bindings are supported. The structured payload is Agentiplex's application skill contract, not an A2A routing extension or transport standard.
 
 The returned A2A task belongs to Agentiplex; its ID also identifies the durable delivery. Downstream task and context IDs are separate correlation fields. On retry, reuse the original messageId and identical target/text. A changed payload with the same messageId is rejected. Message IDs are scoped to the authenticated caller and remembered for the delivery retention window (default 7 days); after that the same messageId starts a new operation. A retry of an accepted task resumes observation of the saved downstream task and never sends it again. MCP/REST idempotency keys are a separate, required, per-caller namespace.
 
@@ -27,7 +112,7 @@ SendMessage with returnImmediately=true returns after durable enqueue. The defau
 | input-required | INPUT_REQUIRED (not resumable) |
 | auth-required | AUTH_REQUIRED |
 
-The original downstream message/task JSON is returned as a data artifact named downstream-response. Agentiplex-specific metadata under https://github.com/tbrandenburg/agentiplex exposes deliveryState, target and downstream task/context references. History contains the reconstructed original structured input (historyLength=0 omits it). Direct native A2A-to-A2A tasks support same-task text continuation as described below. Cancellation, list, push notifications, streaming and multi-tenant routing remain unsupported. Unsupported operations return native A2A errors and are not advertised.
+The original downstream message/task JSON is returned as a data artifact named downstream-response. Agentiplex-specific metadata under https://github.com/tbrandenburg/agentiplex exposes deliveryState, target and downstream task/context references. History contains the reconstructed original structured input (historyLength=0 omits it). Direct native A2A-to-A2A tasks support same-task text continuation as described below. Push notifications and multi-tenant routing remain unsupported. Unsupported operations return native A2A errors and are not advertised.
 
 ## Provider-free demo
 
@@ -67,7 +152,7 @@ Without the secured configuration below the service is trusted-local only (loopb
 
 ## Collaboration skills (PR #3)
 
-The same structured data contract accepts operation=broadcast (target is a group ID) and operation=dispatch (target is a pool ID). Broadcast tasks return a broadcast-recipients artifact with child IDs and statuses; a partial result maps to A2A FAILED with deliveryState=partial. Dispatch metadata includes assignedAgent. See [COLLABORATION.md](COLLABORATION.md). Streaming A2A task events remain unsupported; the separate admin event SSE API is not an A2A transport.
+The same structured data contract accepts operation=broadcast (target is a group ID) and operation=dispatch (target is a pool ID). Broadcast tasks return a broadcast-recipients artifact with child IDs and statuses; a partial result maps to A2A FAILED with deliveryState=partial. Dispatch metadata includes assignedAgent. See [COLLABORATION.md](COLLABORATION.md). Structured skills return their task through `GetTask`; streaming events are produced for team objectives. The separate admin event SSE API is not an A2A transport.
 
 ## Authenticated deployment (PR #7)
 

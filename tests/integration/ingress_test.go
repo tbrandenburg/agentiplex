@@ -33,9 +33,11 @@ func ingressClient(t *testing.T, b *core.Bus) (*httptest.Server, *a2aclient.Clie
 	if err != nil {
 		t.Fatal(err)
 	}
-	if card.Name != "Agentiplex" || len(card.SupportedInterfaces) != 1 ||
-		card.SupportedInterfaces[0].URL != s.URL+"/a2a" || card.SupportedInterfaces[0].ProtocolVersion != a2a.Version ||
-		card.Capabilities.Streaming || card.Capabilities.PushNotifications {
+	if card.Name != "Agentiplex" || len(card.SupportedInterfaces) != 2 ||
+		card.SupportedInterfaces[0].URL != s.URL+"/a2a" || card.SupportedInterfaces[0].ProtocolBinding != a2a.TransportProtocolJSONRPC ||
+		card.SupportedInterfaces[1].URL != s.URL+"/a2a/rest" || card.SupportedInterfaces[1].ProtocolBinding != a2a.TransportProtocolHTTPJSON ||
+		card.SupportedInterfaces[0].ProtocolVersion != a2a.Version || card.SupportedInterfaces[1].ProtocolVersion != a2a.Version ||
+		!card.Capabilities.Streaming || card.Capabilities.PushNotifications {
 		t.Fatalf("unexpected advertised card: %+v", card)
 	}
 	c, err := a2aclient.NewFromCard(ctx, card)
@@ -181,7 +183,7 @@ func TestA2AIngressBlockingAndErrors(t *testing.T) {
 	if _, err := c.SendMessage(ctx, sendRequest("unknown", "missing", "text", true)); !errors.Is(err, a2a.ErrInvalidParams) {
 		t.Fatalf("unknown target: %v", err)
 	}
-	invalid := &a2a.SendMessageRequest{Message: a2a.NewMessage(a2a.MessageRoleUser, a2a.NewTextPart("not a routing request"))}
+	invalid := &a2a.SendMessageRequest{Message: a2a.NewMessage(a2a.MessageRoleUser, a2a.NewDataPart(map[string]any{"text": "not a routing request"}))}
 	if _, err := c.SendMessage(ctx, invalid); !errors.Is(err, a2a.ErrInvalidParams) {
 		t.Fatalf("invalid input: %v", err)
 	}

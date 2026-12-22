@@ -40,12 +40,18 @@ func HandlerWithProtocols(b *core.Bus, u *dashboard.UI, publicURL string, mcpEna
 }
 
 func HandlerSecure(b *core.Bus, u *dashboard.UI, publicURL string, mcpEnabled bool, auth *security.Auth) http.Handler {
+	return HandlerBrowser(b, u, publicURL, mcpEnabled, auth, nil)
+}
+
+// HandlerBrowser additionally allows the listed browser origins to use the
+// A2A Agent Card and HTTP+JSON routes. The same set must be given to the Auth.
+func HandlerBrowser(b *core.Bus, u *dashboard.UI, publicURL string, mcpEnabled bool, auth *security.Auth, origins security.OriginSet) http.Handler {
 	mux := http.NewServeMux()
 	if mcpEnabled {
 		mux.Handle(mcpadapter.Path, mcpadapter.Handler(b, auth != nil))
 	}
 	mux.Handle("/", handlerMode(b, u, auth != nil, publicURL))
-	return auth.Wrap(mux)
+	return adapter.CORS(origins, auth.Wrap(mux))
 }
 
 func handler(b *core.Bus, u *dashboard.UI, publicURL ...string) http.Handler {

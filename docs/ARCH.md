@@ -70,6 +70,20 @@ and shared state. One daemon per JetStream namespace.
 See [ACP](ACP.md), [AHP](NATIVE-AHP.md), [MCP](MCP.md) and the
 [verified mixed-team quickstart](../examples/mixed-team/README.md).
 
+### Interface responsibilities
+
+| Interface | Responsibility |
+|---|---|
+| Inbound A2A | External objective/message submission, task lifecycle, observation, intervention and results. |
+| MCP | Agent collaboration tools: discovery, delegation, shared state and explicit objective resolution. |
+| REST administration | Registration, configuration and operational inspection/control; existing REST messaging remains compatible. |
+| CLI | Operator convenience over existing interfaces, not an independent executor. |
+| Outbound A2A / ACP / AHP | Native agent execution boundaries. |
+| NATS JetStream | Internal durable messaging and state; not a public agent protocol. |
+| Agentilogue | User-facing client, independent of Agentiplex internals. |
+
+One shared core; adapters own protocol representation, not execution policy. The team owns reasoning, responsibility, workflow, acceptance and verdict. Agentiplex owns communication, persistence and honest lifecycle observation. A2A is the interoperability contract; no tight coupling between repositories. Agentilogue is one independent A2A client (see [A2A.md](A2A.md#independent-clients-agentilogue-and-assistant-ui)); nothing in the core or this repository is specific to it.
+
 ## 3. Component boundaries
 
 | Component | Owns | Reuses |
@@ -226,7 +240,7 @@ Consequence for features: a new wait, notification or collaboration primitive mu
 
 Expose the daemon's own `/.well-known/agent-card.json` and official SDK HTTP handler. Advertise only implemented skills and capabilities. P0 supports a documented structured DataPart routing request with operation, target logical ID and payload; the rest is native A2A. This is an application-level skill contract, not a new A2A transport binding or standardized routing extension.
 
-Return a bus-owned A2A task ID and persist its mapping to delivery ID. Support SendMessage and GetTask for implemented operations. The task tracks the requested operation through downstream completion/failure or intervention; a durable enqueue receipt is not completion. If the SDK needs a custom durable task store, implement that seam and test restart lookup; do not silently use a volatile task store while claiming recovery. Clearly document how downstream input-required/auth-required is surfaced; full permission relay, streaming, push notifications and cancellation propagation are deferred. Reject unsupported operations explicitly. Future skills may add discovery, broadcast and pool dispatch.
+Return a bus-owned A2A task ID and persist its mapping to delivery ID. Support SendMessage and GetTask for implemented operations. The task tracks the requested operation through downstream completion/failure or intervention; a durable enqueue receipt is not completion. If the SDK needs a custom durable task store, implement that seam and test restart lookup; do not silently use a volatile task store while claiming recovery. Clearly document how downstream input-required/auth-required is surfaced; full permission relay and push notifications are deferred. Reject unsupported operations explicitly. Future skills may add discovery, broadcast and pool dispatch.
 
 ### 6.2 Admin HTTP API and CLI
 
@@ -434,6 +448,12 @@ resources or orchestration DSL. The MVP admits one request on an initially idle
 dedicated daemon; delegated calls have no cross-agent request correlation and
 all work since admission is conservatively in scope. See [COLLABORATION](COLLABORATION.md#durable-follow-through-until-done) for the boundary and CLI semantics.
 
+
+Native A2A team objectives are the same until-done parent admitted from a
+plain text message: the recipient is derived from the registered team (single
+pool or single agent, else rejected), `Delivery` records the A2A task, context
+and artifact view, and cancellation, listing and streaming read those records.
+See [COLLABORATION](COLLABORATION.md#team-objectives-over-a2a).
 
 ### Native ACP execution (initial adapter)
 

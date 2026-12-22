@@ -57,6 +57,9 @@ func TLSConfig(caFile string) (*tls.Config, error) {
 }
 
 // Roles of an authenticated request principal.
+// BrowserA2APrefix is the A2A HTTP+JSON interface path; keep in sync with the a2a adapter.
+const BrowserA2APrefix = "/a2a/rest/"
+
 const (
 	RoleOperator = "operator"
 	RoleViewer   = "viewer"
@@ -87,6 +90,8 @@ func PrincipalFrom(ctx context.Context) (Principal, bool) {
 type Config struct {
 	OperatorFile, ViewerFile string
 	AgentFiles               map[string]string
+	// BrowserOrigins may send credentialed requests to the A2A HTTP+JSON routes.
+	BrowserOrigins OriginSet
 }
 
 // Auth resolves a bearer credential to one Principal. Only SHA-256
@@ -95,6 +100,7 @@ type Auth struct {
 	mu        sync.RWMutex
 	byHash    map[[32]byte]Principal
 	hasViewer bool
+	browser   OriginSet
 }
 
 func New(c Config) (*Auth, error) {
@@ -104,7 +110,7 @@ func New(c Config) (*Auth, error) {
 	if c.OperatorFile == "" {
 		return nil, errors.New("operator credential is required when authentication is enabled")
 	}
-	a := &Auth{byHash: map[[32]byte]Principal{}}
+	a := &Auth{byHash: map[[32]byte]Principal{}, browser: c.BrowserOrigins}
 	if err := a.add(Principal{Role: RoleOperator}, c.OperatorFile); err != nil {
 		return nil, err
 	}
@@ -174,7 +180,7 @@ func roleAllowed(role, method, path string) bool {
 	if role != RoleAgent {
 		return false
 	}
-	if path == "/mcp" || path == "/a2a" {
+	if path == "/mcp" || path == "/a2a" || strings.HasPrefix(path, BrowserA2APrefix) {
 		return true
 	}
 	if read && path == "/.well-known/ai-catalog.json" {
@@ -226,7 +232,10 @@ func (a *Auth) Wrap(next http.Handler) http.Handler {
 		}
 		// Browser credentials are exclusively read-only. Block cross-site
 		// origins and all browser-origin requests to mutation endpoints.
-		if r.Header.Get("Origin") != "" && (r.Method != "GET" && r.Method != "HEAD") {
+		// The only exception is an explicitly allowed origin on A2A HTTP+JSON
+		// routes, which still require a valid bearer credential below.
+		allowedBrowser := strings.HasPrefix(p, BrowserA2APrefix) && a.browser.Allows(r.Header.Get("Origin"))
+		if r.Header.Get("Origin") != "" && (r.Method != "GET" && r.Method != "HEAD") && !allowedBrowser {
 			http.Error(w, "browser mutation forbidden", 403)
 			return
 		}

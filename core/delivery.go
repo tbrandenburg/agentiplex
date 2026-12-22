@@ -13,7 +13,7 @@ import (
 // terminal state of an individual delivery.
 func terminalState(s string) bool {
 	switch s {
-	case "completed", "failed", "uncertain", "input-required", "auth-required":
+	case "completed", "failed", "canceled", "uncertain", "input-required", "auth-required":
 		return true
 	}
 	return false
@@ -37,6 +37,7 @@ type Delivery struct {
 	ParentID         string            `json:"parentId,omitempty"`
 	Members          []string          `json:"members,omitempty"`
 	AssignedAgent    string            `json:"assignedAgent,omitempty"`
+	TaskContext      string            `json:"taskContext,omitempty"` // A2A context shared by team objectives; empty means "ctx-"+ID
 	Children         []ChildDelivery   `json:"children,omitempty"`
 	ID               string            `json:"id"`
 	Caller           string            `json:"caller,omitempty"` // immutable authenticated agent ID; empty for operator/local submissions

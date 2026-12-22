@@ -2,6 +2,7 @@ package a2a
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"iter"
 	"net"
@@ -14,32 +15,27 @@ import (
 	"github.com/a2aproject/a2a-go/v2/a2asrv"
 )
 
+// IngressPath is the JSON-RPC binding. RESTPath is the HTTP+JSON interface base
+// URL, so /message:send and /tasks/{id} resolve beneath it.
 const IngressPath = "/a2a"
+const RESTPath = "/a2a/rest"
 const AgentCardPath = a2asrv.WellKnownAgentCardPath
 
 type Ingress interface {
 	SendMessage(context.Context, *proto.SendMessageRequest) (proto.SendMessageResult, error)
 	GetTask(context.Context, *proto.GetTaskRequest) (*proto.Task, error)
+	ListTasks(context.Context, *proto.ListTasksRequest) (*proto.ListTasksResponse, error)
+	CancelTask(context.Context, *proto.CancelTaskRequest) (*proto.Task, error)
+	SubscribeToTask(context.Context, *proto.SubscribeToTaskRequest) iter.Seq2[proto.Event, error]
+	StreamMessage(context.Context, *proto.SendMessageRequest) iter.Seq2[proto.Event, error]
 }
 
 type requestHandler struct{ Ingress }
 
 var _ a2asrv.RequestHandler = (*requestHandler)(nil)
 
-func (*requestHandler) ListTasks(context.Context, *proto.ListTasksRequest) (*proto.ListTasksResponse, error) {
-	return nil, proto.ErrUnsupportedOperation
-}
-func (*requestHandler) CancelTask(context.Context, *proto.CancelTaskRequest) (*proto.Task, error) {
-	return nil, proto.ErrTaskNotCancelable
-}
-func (*requestHandler) SubscribeToTask(context.Context, *proto.SubscribeToTaskRequest) iter.Seq2[proto.Event, error] {
-	return unsupportedStream
-}
-func (*requestHandler) SendStreamingMessage(context.Context, *proto.SendMessageRequest) iter.Seq2[proto.Event, error] {
-	return unsupportedStream
-}
-func unsupportedStream(yield func(proto.Event, error) bool) {
-	yield(nil, proto.ErrUnsupportedOperation)
+func (h *requestHandler) SendStreamingMessage(ctx context.Context, r *proto.SendMessageRequest) iter.Seq2[proto.Event, error] {
+	return h.StreamMessage(ctx, r)
 }
 func (*requestHandler) GetTaskPushConfig(context.Context, *proto.GetTaskPushConfigRequest) (*proto.PushConfig, error) {
 	return nil, proto.ErrPushNotificationNotSupported
@@ -85,11 +81,21 @@ func PublicURL(configured, listen string) (string, error) {
 func Card(publicURL string) *proto.AgentCard {
 	return &proto.AgentCard{
 		Name: "Agentiplex", Description: "Durable agent collaboration: direct send, group broadcast and pool dispatch",
-		Version:             "0.1.0",
-		SupportedInterfaces: []*proto.AgentInterface{proto.NewAgentInterface(publicURL+IngressPath, proto.TransportProtocolJSONRPC)},
-		DefaultInputModes:   []string{"application/json"},
-		DefaultOutputModes:  []string{"application/json"},
+		Version: "0.1.0",
+		SupportedInterfaces: []*proto.AgentInterface{
+			proto.NewAgentInterface(publicURL+IngressPath, proto.TransportProtocolJSONRPC),
+			proto.NewAgentInterface(publicURL+RESTPath, proto.TransportProtocolHTTPJSON),
+		},
+		Capabilities:       proto.AgentCapabilities{Streaming: true},
+		DefaultInputModes:  []string{"text/plain", "application/json"},
+		DefaultOutputModes: []string{"text/plain", "application/json"},
 		Skills: []proto.AgentSkill{{
+			ID: "team-objective", Name: "Team objective",
+			Description: "Send an objective as plain text. The team collaborates and returns its own verdict as a text artifact. No target is needed. One open objective at a time; the task fails (not input-required) if the team is blocked, and cancellation is only possible while no work is running.",
+			Tags:        []string{"objective", "team", "collaboration"},
+			Examples:    []string{"Review this architecture and recommend whether to adopt it."},
+			InputModes:  []string{"text/plain"}, OutputModes: []string{"text/plain"},
+		}, {
 			ID: "send", Name: "Direct send",
 			Description: "Submit one data part with operation=send, target=registered agent ID and text=prompt; inspect the returned task via GetTask.",
 			Tags:        []string{"messaging", "collaboration", "durable-delivery"},
@@ -114,7 +120,21 @@ func Mount(mux *http.ServeMux, service Ingress, publicURL string, secured ...boo
 		card.SecuritySchemes = proto.NamedSecuritySchemes{"bearer": proto.HTTPAuthSecurityScheme{Scheme: "Bearer", Description: "Per-agent or operator credential provisioned out of band"}}
 		card.SecurityRequirements = proto.SecurityRequirementsOptions{{"bearer": {}}}
 	}
-	mux.Handle("GET "+AgentCardPath, a2asrv.NewStaticAgentCardHandler(card))
-	handler := a2asrv.NewJSONRPCHandler(&requestHandler{Ingress: service})
-	mux.Handle(IngressPath, http.MaxBytesHandler(handler, 128<<10))
+	mux.Handle("GET "+AgentCardPath, cardHandler(card))
+	h := &requestHandler{Ingress: service}
+	mux.Handle(IngressPath, http.MaxBytesHandler(a2asrv.NewJSONRPCHandler(h), 128<<10))
+	mux.Handle(RESTPath+"/", http.StripPrefix(RESTPath, http.MaxBytesHandler(a2asrv.NewRESTHandler(h), 128<<10)))
+}
+
+// cardHandler serves the card without the SDK handler's built-in CORS, which
+// reflects every origin with credentials; CORS is configured explicitly instead.
+func cardHandler(card *proto.AgentCard) http.Handler {
+	body, err := json.Marshal(card)
+	if err != nil {
+		panic(err)
+	}
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write(body)
+	})
 }
