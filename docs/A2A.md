@@ -51,6 +51,42 @@ curl -fsS -X POST http://127.0.0.1:8080/a2a/rest/tasks/TASK_ID:cancel -H 'A2A-Ve
 
 CORS is off by default. `server.allowed_browser_origins` (`AGENTIPLEX_SERVER_ALLOWED_BROWSER_ORIGINS`, comma separated) lists exact origins (`scheme://host[:port]`, no path, no wildcard; validated at start-up). Only the Agent Card and the HTTP+JSON routes are affected; JSON-RPC and every other route stay closed to browsers. For a listed origin the server answers preflights (`Authorization`, `Content-Type`, `A2A-Version`, `A2A-Extensions`; `GET, POST, OPTIONS`; `Max-Age` 600) and echoes that origin with `Vary: Origin`. Other origins get no CORS headers (preflight: 403). Credentials are never relaxed: in authenticated deployments the preflight is the only unauthenticated request, actual requests still need TLS and a bearer credential, and an origin outside the list keeps being refused for mutations.
 
+## Independent clients: Agentilogue and assistant-ui
+
+Agentiplex is one standard A2A agent; any A2A client may use it with no Agentiplex-specific code. Two unmodified clients were exercised against a real daemon. **Verified** and **not verified** results are listed separately.
+
+### Quickstart (provider-free)
+
+Prerequisite: the daemon must list the client's browser origin (see [Browser access](#browser-access-cors)). A browser reaches only the Agent Card and the HTTP+JSON routes, never JSON-RPC.
+
+```sh
+# one registered agent is the bootstrap target; the origin is the Agentilogue page origin
+AGENTIPLEX_SERVER_ALLOWED_BROWSER_ORIGINS=http://127.0.0.1:3000 agentiplexd --listen 127.0.0.1:8080 --mcp
+agentiplex register lead http://127.0.0.1:8001
+```
+
+In Agentilogue open **Agents > Add agent**, protocol **A2A**, URL `http://127.0.0.1:8080` (the card is found at `/.well-known/agent-card.json`), authentication None, save, choose it under **Run with** and send a plain text objective. Agentilogue picks the card's HTTP+JSON interface first.
+
+### Verified (2026-12-22)
+
+| Item | Version |
+|---|---|
+| Agentiplex | `agentiplexd v0.2.9-0.20261222105602-9ea2f5fed7b3` (commit `9ea2f5f`), embedded JetStream, Linux |
+| Agentilogue | 0.2.12, commit `eef6a682f26c8471ed1b8ceb81ea6e6e576486df`, `next start`, Node 24.22.1, Bun 1.4.4 |
+| `@assistant-ui/react-a2a` | 0.2.54 (the version Agentilogue pins) |
+
+- **Agentilogue, unmodified, via the Agents dialog:** the card was discovered ("A2A ready"), a plain objective with no target ran as one task and the final verdict artifact rendered (`completed`, 1 artifact). A second objective whose agent resolved `blocked` ended `failed` with the blocker text and an error banner. The lead was a scripted provider-free stand-in that replied in turn 1 and resolved through the real MCP `resolve_request` tool in turn 2, so the verdict was distinct from the first-turn reply. The page origin is cross-origin and only HTTP+JSON is CORS-enabled, so this run necessarily used HTTP+JSON. Screenshots were taken locally under `.playwright-mcp/` and are not committed.
+- **Unmodified `A2AClient`:** [tests/interop/assistant-ui](../tests/interop/assistant-ui/README.md) (`make a2a-interop-check`, optional, not in CI) verifies card discovery, `message:stream` (task, status updates, verdict artifact, terminal status), `GetTask`, stream abort followed by `:subscribe` re-attach while the task kept running, `ListTasks`, a refused cancel of a terminal task (`FAILED_PRECONDITION`) and a blocked objective ending `failed`.
+- **Go CI regression, no provider:** `tests/integration/a2a_browser_client_wire_test.go` (client request shapes, preflight for every route, error bodies, refused cancel leaves the task visible) plus the existing HTTP+JSON and objective tests.
+
+### Not verified, and limits
+
+- **Real model-backed multi-agent Agentilogue run: not done.** It needs the OpenCode gateways and model credentials of the [three-agent quickstart](../README.md#three-real-agents). The intended procedure is that quickstart plus the steps above with the lead resolving through `agentiplex_resolve_request`; until run, evidence of collaboration beyond the scripted lead is absent.
+- **JSON-RPC through Agentilogue: not exercised** (it prefers HTTP+JSON and JSON-RPC is closed to browsers by design). JSON-RPC is covered only by the Go SDK client tests.
+- **Bearer auth through Agentilogue/assistant-ui: not exercised** (secure mode requires HTTPS and tokens). Server-side secure behavior is covered by Go tests.
+- **Input-required:** objectives never emit it. **Cancel:** only while no admitted work runs, otherwise `TaskNotCancelable` and the task stays visible. **Disconnect:** aborting a client request neither cancels nor replays work; re-attach with `:subscribe` by task ID (verified with `A2AClient`). Agentilogue does not restore task IDs after a reload and treats Stop/error as an unknown outcome (its own documented experimental limit); recovery is a server/API property, not a UI guarantee.
+- Not a conformance claim: the A2A TCK was not run.
+
 ## Direct-send skill
 
 The input is one native A2A data part with exactly these fields:

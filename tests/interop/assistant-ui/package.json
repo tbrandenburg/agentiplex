@@ -1,0 +1,12 @@
+{
+  "name": "agentiplex-assistant-ui-a2a-interop",
+  "private": true,
+  "type": "module",
+  "description": "Optional, manual check: unmodified @assistant-ui/react-a2a A2AClient against a real agentiplexd",
+  "scripts": {
+    "check": "node check.mjs"
+  },
+  "dependencies": {
+    "@assistant-ui/react-a2a": "0.2.54"
+  }
+}

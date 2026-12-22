@@ -1,4 +1,4 @@
-.PHONY: help fmt fmt-check lint dashboard-assets build install test check clean run demo-agent demo-team demo-check examples-check contract-check live-check repository-provision-check docker compose-up compose-down release release-plan
+.PHONY: help fmt fmt-check lint dashboard-assets build install test check clean run demo-agent demo-team demo-check examples-check a2a-interop-check contract-check live-check repository-provision-check docker compose-up compose-down release release-plan
 .DEFAULT_GOAL := help
 export bump
 
@@ -32,6 +32,7 @@ help:
 		'  Real-agent start/send/stop: see examples/README.md' \
 		'  make examples-check   Provider-free native example checks (real daemon, simulated agents)' \
 		'  make contract-check   Provider-free durable continuation regression' \
+		'  make a2a-interop-check Optional: unmodified assistant-ui A2AClient vs a real daemon (Node, npm network)' \
 		'  make live-check       Verification: real PM+architect autonomous team (MODEL optional; Linux; see examples/README.md)' \
 		'  make repository-provision-check Verification: start the repository team gateways, no model task' \
 		'Deployment:' \
@@ -90,6 +91,9 @@ demo-check:
 
 examples-check: dashboard-assets contract-check
 	go test $(GO_TEST_FLAGS) ./tests/examples/
+
+a2a-interop-check:
+	bash tests/interop/assistant-ui/run.sh
 
 contract-check: dashboard-assets
 	go test $(GO_TEST_FLAGS) ./tests/integration -run '^TestUntilDone'

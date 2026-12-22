@@ -307,6 +307,7 @@ agentiplex send architect "Review requirement 42" --wait
 Use the same registration command with any existing A2A endpoint. The general grammar is `register ID PROTOCOL BINDING`: `register ID a2a URL` (the two-argument form above is shorthand) or `register ID ahp WSURL --chat ahp-chat:CHAT` for an existing native AHP chat ([NATIVE-AHP.md](docs/NATIVE-AHP.md)), or `register ID acp RUNTIME --cwd DIR` for a new session in an approved running ACP runtime ([ACP.md](docs/ACP.md#dynamic-session-registration)), or, when the daemon owner opted in, `register ID acp --cwd DIR -- COMMAND [ARGS...]` for a dedicated ACP process ([ACP.md](docs/ACP.md#command-backed-registration-dedicated-process)).
 Connect MCP hosts to `http://127.0.0.1:8080/mcp`.
 [A2A](docs/A2A.md) (plain-text team objectives, streaming, JSON-RPC and HTTP+JSON) · [MCP tools](docs/MCP.md).
+Any standard A2A client can submit a team objective; see [Agentilogue and assistant-ui results, CORS/auth prerequisites and quickstart](docs/A2A.md#independent-clients-agentilogue-and-assistant-ui) and the [interface responsibilities](docs/ARCH.md#interface-responsibilities) (A2A, MCP, REST, CLI, outbound protocols, JetStream).
 
 ## Examples
 

@@ -70,6 +70,20 @@ and shared state. One daemon per JetStream namespace.
 See [ACP](ACP.md), [AHP](NATIVE-AHP.md), [MCP](MCP.md) and the
 [verified mixed-team quickstart](../examples/mixed-team/README.md).
 
+### Interface responsibilities
+
+| Interface | Responsibility |
+|---|---|
+| Inbound A2A | External objective/message submission, task lifecycle, observation, intervention and results. |
+| MCP | Agent collaboration tools: discovery, delegation, shared state and explicit objective resolution. |
+| REST administration | Registration, configuration and operational inspection/control; existing REST messaging remains compatible. |
+| CLI | Operator convenience over existing interfaces, not an independent executor. |
+| Outbound A2A / ACP / AHP | Native agent execution boundaries. |
+| NATS JetStream | Internal durable messaging and state; not a public agent protocol. |
+| Agentilogue | User-facing client, independent of Agentiplex internals. |
+
+One shared core; adapters own protocol representation, not execution policy. The team owns reasoning, responsibility, workflow, acceptance and verdict. Agentiplex owns communication, persistence and honest lifecycle observation. A2A is the interoperability contract; no tight coupling between repositories. Agentilogue is one independent A2A client (see [A2A.md](A2A.md#independent-clients-agentilogue-and-assistant-ui)); nothing in the core or this repository is specific to it.
+
 ## 3. Component boundaries
 
 | Component | Owns | Reuses |
