@@ -2,6 +2,7 @@ package a2a
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"iter"
 	"net"
@@ -14,7 +15,10 @@ import (
 	"github.com/a2aproject/a2a-go/v2/a2asrv"
 )
 
+// IngressPath is the JSON-RPC binding. RESTPath is the HTTP+JSON interface base
+// URL, so /message:send and /tasks/{id} resolve beneath it.
 const IngressPath = "/a2a"
+const RESTPath = "/a2a/rest"
 const AgentCardPath = a2asrv.WellKnownAgentCardPath
 
 type Ingress interface {
@@ -85,10 +89,13 @@ func PublicURL(configured, listen string) (string, error) {
 func Card(publicURL string) *proto.AgentCard {
 	return &proto.AgentCard{
 		Name: "Agentiplex", Description: "Durable agent collaboration: direct send, group broadcast and pool dispatch",
-		Version:             "0.1.0",
-		SupportedInterfaces: []*proto.AgentInterface{proto.NewAgentInterface(publicURL+IngressPath, proto.TransportProtocolJSONRPC)},
-		DefaultInputModes:   []string{"application/json"},
-		DefaultOutputModes:  []string{"application/json"},
+		Version: "0.1.0",
+		SupportedInterfaces: []*proto.AgentInterface{
+			proto.NewAgentInterface(publicURL+IngressPath, proto.TransportProtocolJSONRPC),
+			proto.NewAgentInterface(publicURL+RESTPath, proto.TransportProtocolHTTPJSON),
+		},
+		DefaultInputModes:  []string{"application/json"},
+		DefaultOutputModes: []string{"application/json"},
 		Skills: []proto.AgentSkill{{
 			ID: "send", Name: "Direct send",
 			Description: "Submit one data part with operation=send, target=registered agent ID and text=prompt; inspect the returned task via GetTask.",
@@ -114,7 +121,21 @@ func Mount(mux *http.ServeMux, service Ingress, publicURL string, secured ...boo
 		card.SecuritySchemes = proto.NamedSecuritySchemes{"bearer": proto.HTTPAuthSecurityScheme{Scheme: "Bearer", Description: "Per-agent or operator credential provisioned out of band"}}
 		card.SecurityRequirements = proto.SecurityRequirementsOptions{{"bearer": {}}}
 	}
-	mux.Handle("GET "+AgentCardPath, a2asrv.NewStaticAgentCardHandler(card))
-	handler := a2asrv.NewJSONRPCHandler(&requestHandler{Ingress: service})
-	mux.Handle(IngressPath, http.MaxBytesHandler(handler, 128<<10))
+	mux.Handle("GET "+AgentCardPath, cardHandler(card))
+	h := &requestHandler{Ingress: service}
+	mux.Handle(IngressPath, http.MaxBytesHandler(a2asrv.NewJSONRPCHandler(h), 128<<10))
+	mux.Handle(RESTPath+"/", http.StripPrefix(RESTPath, http.MaxBytesHandler(a2asrv.NewRESTHandler(h), 128<<10)))
+}
+
+// cardHandler serves the card without the SDK handler's built-in CORS, which
+// reflects every origin with credentials; CORS is configured explicitly instead.
+func cardHandler(card *proto.AgentCard) http.Handler {
+	body, err := json.Marshal(card)
+	if err != nil {
+		panic(err)
+	}
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write(body)
+	})
 }

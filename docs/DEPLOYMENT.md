@@ -43,6 +43,7 @@ specific to the daemon executable.
 ```
 
 - One daemon per namespace, one JetStream (embedded, or external on a private network). Agents never connect to the broker; the embedded broker listens on a loopback ephemeral port only.
+- Browser clients (e.g. an A2A HTTP+JSON web UI) need the page origin listed in `server.allowed_browser_origins` plus HTTPS and a bearer token the page can send; see [A2A.md](A2A.md#browser-access-cors).
 - Two HTTPS paths are required and independent: caller to daemon (`/mcp`, `/a2a`, REST; the agent's own bearer token) and daemon to every recipient (card fetch, SendMessage, GetTask; per-origin outbound bearer token). One administrative trust domain; shared state is shared (see principal model).
 - While the daemon is down nothing is admitted and callers must retry; there is no HA, failover or second daemon. Accepted work continues on the recipients and is observed again after restart.
 

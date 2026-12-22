@@ -44,7 +44,7 @@ func Command() *cobra.Command {
 	home, _ := os.UserHomeDir()
 	storageDefault := defaultStoragePath(os.Getenv("XDG_STATE_HOME"), home)
 	defaults := map[string]any{
-		"server.listen": "127.0.0.1:8080", "server.public_url": "", "server.trusted_network": false, "protocols.mcp.enabled": false, "observability.dashboard": true, "observability.dashboard_schema": "", "observability.dashboard_theme": "cxd", "observability.dashboard_refresh_interval": 2 * time.Second,
+		"server.listen": "127.0.0.1:8080", "server.public_url": "", "server.allowed_browser_origins": []string{}, "server.trusted_network": false, "protocols.mcp.enabled": false, "observability.dashboard": true, "observability.dashboard_schema": "", "observability.dashboard_theme": "cxd", "observability.dashboard_refresh_interval": 2 * time.Second,
 		"security.operator_token_file": "", "security.agent_token_files": map[string]string{}, "security.viewer_token_file": "", "server.tls_cert_file": "", "server.tls_key_file": "", "broker.token_file": "", "broker.credentials_file": "", "broker.ca_file": "", "delivery.ca_file": "",
 		"broker.mode": d.BrokerMode, "broker.url": "", "broker.storage": storageDefault, "broker.replicas": d.Replicas, "broker.sync": "always",
 		"registry.namespace": d.Namespace, "registry.allow_command_registration": false, "registry.health_interval": d.HealthInterval, "delivery.allowed_origins": []string{}, "delivery.timeout": d.Timeout,
@@ -99,7 +99,11 @@ func Command() *cobra.Command {
 		if cfg.BrokerMode == "external" && v.GetString("broker.sync") != "always" {
 			slog.Warn("broker.sync is ignored with broker.mode=external")
 		}
-		auth, err := security.New(security.Config{OperatorFile: v.GetString("security.operator_token_file"), AgentFiles: agentFiles, ViewerFile: v.GetString("security.viewer_token_file")})
+		origins, err := security.NewOriginSet(v.GetStringSlice("server.allowed_browser_origins"))
+		if err != nil {
+			return err
+		}
+		auth, err := security.New(security.Config{BrowserOrigins: origins, OperatorFile: v.GetString("security.operator_token_file"), AgentFiles: agentFiles, ViewerFile: v.GetString("security.viewer_token_file")})
 		if err != nil {
 			return err
 		}
@@ -113,7 +117,7 @@ func Command() *cobra.Command {
 				}
 			}
 		}
-		return run(cmd.Context(), cfg, v.GetString("server.listen"), v.GetString("server.public_url"), v.GetBool("server.trusted_network"), v.GetBool("observability.dashboard"), v.GetBool("protocols.mcp.enabled"), dashboard.Config{Schema: v.GetString("observability.dashboard_schema"), Theme: v.GetString("observability.dashboard_theme"), Refresh: v.GetDuration("observability.dashboard_refresh_interval")}, reg, auth, v.GetString("server.tls_cert_file"), v.GetString("server.tls_key_file"))
+		return run(cmd.Context(), cfg, v.GetString("server.listen"), v.GetString("server.public_url"), v.GetBool("server.trusted_network"), v.GetBool("observability.dashboard"), v.GetBool("protocols.mcp.enabled"), dashboard.Config{Schema: v.GetString("observability.dashboard_schema"), Theme: v.GetString("observability.dashboard_theme"), Refresh: v.GetDuration("observability.dashboard_refresh_interval")}, reg, auth, v.GetString("server.tls_cert_file"), v.GetString("server.tls_key_file"), origins)
 	}}
 	f := cmd.Flags()
 	f.StringVar(&config, "config", "", "configuration YAML file")
@@ -138,7 +142,7 @@ func Command() *cobra.Command {
 	return cmd
 }
 
-func run(ctx context.Context, cfg core.Config, listen, publicURL string, trusted, dashboardEnabled, mcpEnabled bool, dashboardConfig dashboard.Config, reg core.Registry, auth *security.Auth, certFile, keyFile string) error {
+func run(ctx context.Context, cfg core.Config, listen, publicURL string, trusted, dashboardEnabled, mcpEnabled bool, dashboardConfig dashboard.Config, reg core.Registry, auth *security.Auth, certFile, keyFile string, origins security.OriginSet) error {
 	var ui *dashboard.UI
 	if dashboardEnabled {
 		var err error
@@ -195,7 +199,7 @@ func run(ctx context.Context, cfg core.Config, listen, publicURL string, trusted
 		return err
 	}
 	defer b.Close()
-	srv := NewServer(api.HandlerSecure(b, ui, publicURL, mcpEnabled, auth), tlsConfig, cfg.Timeout)
+	srv := NewServer(api.HandlerBrowser(b, ui, publicURL, mcpEnabled, auth, origins), tlsConfig, cfg.Timeout)
 	result := make(chan error, 1)
 	go func() {
 		if tlsConfig != nil {

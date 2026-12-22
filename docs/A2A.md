@@ -1,6 +1,21 @@
 # Native A2A ingress
 
-Agentiplex exposes an A2A 1.0 JSON-RPC endpoint at `/a2a` and its own Agent Card at `/.well-known/agent-card.json`. The official Go SDK supplies the transport.
+Agentiplex exposes A2A 1.0 over two bindings and its own Agent Card at `/.well-known/agent-card.json`. The official Go SDK supplies both transports; see [Protocol bindings](#protocol-bindings).
+
+## Protocol bindings
+
+The Agent Card advertises two interfaces, both A2A version 1.0 and both served by the same request handler, so they share admission, caller identity, durable task records, `messageId` idempotency (an identical retry across bindings returns the same task; a conflicting payload is `InvalidParams`) and protocol errors.
+
+| Binding | Interface URL | Routes |
+|---|---|---|
+| JSON-RPC | `<public_url>/a2a` | `SendMessage`, `GetTask` |
+| HTTP+JSON | `<public_url>/a2a/rest` | `POST /message:send`, `GET /tasks/{id}` (relative to the interface URL) |
+
+Supported on both: `SendMessage` (direct send, broadcast, dispatch) and `GetTask`. Not supported on either (reported as the standard unsupported-operation errors): streaming, task subscription, listing, cancellation and push notifications; the card advertises none of them.
+
+### Browser access (CORS)
+
+CORS is off by default. `server.allowed_browser_origins` (`AGENTIPLEX_SERVER_ALLOWED_BROWSER_ORIGINS`, comma separated) lists exact origins (`scheme://host[:port]`, no path, no wildcard; validated at start-up). Only the Agent Card and the HTTP+JSON routes are affected; JSON-RPC and every other route stay closed to browsers. For a listed origin the server answers preflights (`Authorization`, `Content-Type`, `A2A-Version`, `A2A-Extensions`; `GET, POST, OPTIONS`; `Max-Age` 600) and echoes that origin with `Vary: Origin`. Other origins get no CORS headers (preflight: 403). Credentials are never relaxed: in authenticated deployments the preflight is the only unauthenticated request, actual requests still need TLS and a bearer credential, and an origin outside the list keeps being refused for mutations.
 
 ## Direct-send skill
 
@@ -10,7 +25,7 @@ The input is one native A2A data part with exactly these fields:
 {"operation":"send","target":"architect","text":"Review requirement 42"}
 ```
 
-Use a fresh user-role A2A message with a unique messageId. A2A 1.0 JSON-RPC is the supported binding. The structured payload is Agentiplex's application skill contract, not an A2A routing extension or transport standard.
+Use a fresh user-role A2A message with a unique messageId. Both A2A 1.0 bindings are supported. The structured payload is Agentiplex's application skill contract, not an A2A routing extension or transport standard.
 
 The returned A2A task belongs to Agentiplex; its ID also identifies the durable delivery. Downstream task and context IDs are separate correlation fields. On retry, reuse the original messageId and identical target/text. A changed payload with the same messageId is rejected. Message IDs are scoped to the authenticated caller and remembered for the delivery retention window (default 7 days); after that the same messageId starts a new operation. A retry of an accepted task resumes observation of the saved downstream task and never sends it again. MCP/REST idempotency keys are a separate, required, per-caller namespace.
 

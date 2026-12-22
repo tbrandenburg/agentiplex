@@ -111,3 +111,33 @@ func NormalizeOutboundTokenFiles(existing map[string]string) (map[string]string,
 	}
 	return out, nil
 }
+
+// OriginSet is an exact allow-list of browser origins. The zero value and nil
+// allow nothing.
+type OriginSet map[string]struct{}
+
+// NewOriginSet validates bare HTTP(S) origins (no path, query or credentials).
+func NewOriginSet(raw []string) (OriginSet, error) {
+	set := OriginSet{}
+	for _, o := range raw {
+		u, err := ParseHTTPURL(o)
+		if err != nil || u.Path != "" || u.RawPath != "" {
+			return nil, fmt.Errorf("invalid browser origin %q: expected scheme://host[:port] without path", o)
+		}
+		set[HTTPOrigin(u)] = struct{}{}
+	}
+	return set, nil
+}
+
+// Allows reports whether the Origin request header value is listed exactly.
+func (s OriginSet) Allows(origin string) bool {
+	if len(s) == 0 || origin == "" {
+		return false
+	}
+	u, err := ParseHTTPURL(origin)
+	if err != nil || u.Path != "" || u.RawPath != "" {
+		return false
+	}
+	_, ok := s[HTTPOrigin(u)]
+	return ok
+}

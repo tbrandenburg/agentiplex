@@ -33,8 +33,10 @@ func ingressClient(t *testing.T, b *core.Bus) (*httptest.Server, *a2aclient.Clie
 	if err != nil {
 		t.Fatal(err)
 	}
-	if card.Name != "Agentiplex" || len(card.SupportedInterfaces) != 1 ||
-		card.SupportedInterfaces[0].URL != s.URL+"/a2a" || card.SupportedInterfaces[0].ProtocolVersion != a2a.Version ||
+	if card.Name != "Agentiplex" || len(card.SupportedInterfaces) != 2 ||
+		card.SupportedInterfaces[0].URL != s.URL+"/a2a" || card.SupportedInterfaces[0].ProtocolBinding != a2a.TransportProtocolJSONRPC ||
+		card.SupportedInterfaces[1].URL != s.URL+"/a2a/rest" || card.SupportedInterfaces[1].ProtocolBinding != a2a.TransportProtocolHTTPJSON ||
+		card.SupportedInterfaces[0].ProtocolVersion != a2a.Version || card.SupportedInterfaces[1].ProtocolVersion != a2a.Version ||
 		card.Capabilities.Streaming || card.Capabilities.PushNotifications {
 		t.Fatalf("unexpected advertised card: %+v", card)
 	}
