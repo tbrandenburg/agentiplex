@@ -156,6 +156,45 @@ Operator checklist, limits and intervention: [Safe operation and intervention](D
 Examples: [three read-only agents](../README.md#contract-driven-collaboration)
 and [repository repair](../examples/repository-team/README.md#contract-driven-mode-opt-in).
 
+## Team objectives over A2A
+
+A standard A2A user message with one plain text part (no target, data part,
+metadata or extension) becomes one durable team task. It reuses until-done
+follow-through; the delivery record is the task store and there is no second
+objective store. The task ID is `a2a-...` (scoped to the messageId and caller)
+and the context ID is `ctx-<taskId>`.
+
+Bootstrap convention (no coordinator role, no caller-supplied target):
+
+1. Exactly one pool configured: the first reachable member (sorted by ID)
+   receives the activation and is the agent authorized to resolve.
+2. No pool and exactly one registered agent: that agent receives it.
+3. Otherwise the message is rejected (`UnsupportedOperation`) and nothing is
+   created. Multiple pools or several agents without a pool are never guessed.
+
+Delivery is not ownership: the recipient only starts the objective. It
+collaborates with the team through the usual tools. Individual completed turns
+never complete the task. Only `agentiplex_resolve_request` by the recipient
+(`done`) completes it, with the resolution text as a `verdict` text artifact.
+`blocked`, turn/deadline exhaustion, failed or uncertain downstream work all
+end as `FAILED` with the detail as status message (uncertain work is never
+replayed). `INPUT_REQUIRED` is not used: there is no clarification/resumption
+path, so clarifications go through ordinary agent collaboration and shared
+state. A reply with a `taskId` to an objective is `UnsupportedOperation`.
+
+Limits: one open objective on a dedicated, initially idle daemon (a second one
+is rejected); finite until-done defaults (20 turns, 2h) apply. In secure mode
+only the operator credential may admit objectives (named agents get
+`Unauthorized`); trusted-local mode allows it. A new message in an existing
+`contextId` of the caller creates a new task; terminal tasks are never reopened.
+`CancelTask` succeeds only while the follow loop is continuing and no delivery
+is pending or uncertain, otherwise `TaskNotCancelable`. `ListTasks` is
+caller-scoped (operator/local callers see all ingress tasks), newest update
+first, with `contextId`, `status`, `statusTimestampAfter` filters and cursor
+paging. Streaming yields the task, status updates (for example `turn 2 started`),
+the verdict artifact and the terminal status; a disconnect never cancels work
+and `SubscribeToTask` re-attaches by task ID, also after a daemon restart.
+
 ## HTTP / A2A
 
 - PUT /api/v1/groups/{id} and /api/v1/pools/{id}: body {"members":["tester-1","tester-2"]}.

@@ -435,6 +435,12 @@ dedicated daemon; delegated calls have no cross-agent request correlation and
 all work since admission is conservatively in scope. See [COLLABORATION](COLLABORATION.md#durable-follow-through-until-done) for the boundary and CLI semantics.
 
 
+Native A2A team objectives are the same until-done parent admitted from a
+plain text message: the recipient is derived from the registered team (single
+pool or single agent, else rejected), `Delivery` records the A2A task, context
+and artifact view, and cancellation, listing and streaming read those records.
+See [COLLABORATION](COLLABORATION.md#team-objectives-over-a2a).
+
 ### Native ACP execution (initial adapter)
 
 The ACP v1 adapter owns one operator-configured stdio process, with multiple explicitly created or loaded sessions. It uses a pinned ACP Go SDK, and neither resolution nor observation creates a session. The adapter returns an in-memory execution reference promptly after local admission and reads the final prompt response asynchronously. ACP v1 does not acknowledge the start of a turn separately: an accepted delivery is not proof of remote receipt. After a process/daemon restart a loaded session does not prove that a previous prompt finished; an unknown reference settles uncertain, never replays automatically. Session provisioning and registration are deliberately explicit. Prompt output is bounded, client filesystem/terminal callbacks are disabled, and requested permissions are denied rather than auto-approved. This is not a security sandbox: runtime-native tools and its environment remain operator-controlled.
