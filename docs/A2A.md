@@ -32,7 +32,7 @@ curl -fsS http://127.0.0.1:8080/a2a/rest/tasks -H 'A2A-Version: 1.0'
 curl -fsS -X POST http://127.0.0.1:8080/a2a/rest/tasks/TASK_ID:cancel -H 'A2A-Version: 1.0'
 ```
 
-**Bootstrap convention.** The first message goes to the first reachable member (by sorted ID) of the only configured pool, otherwise to the only registered agent. With neither, the request is rejected as unsupported; nothing is guessed or broadcast. The receiving agent and its teammates decide how to collaborate. Individual completed deliveries never complete the task: the objective completes only when an authorized participant explicitly resolves it (MCP/CLI).
+**Bootstrap convention.** With exactly one configured pool (the team's entry candidates), the first message goes to a member picked by the same capacity-aware, rotating selection as pool dispatch; that member alone may resolve the task. Without a pool, a team of exactly one registered agent sends to that agent. Otherwise (several agents without a pool, or several pools), the request is rejected as unsupported; nothing is guessed or broadcast. The receiving agent and its teammates decide how to collaborate. Individual completed deliveries never complete the task: the objective completes only when an authorized participant explicitly resolves it (MCP/CLI).
 
 | Objective state | A2A task state |
 |---|---|

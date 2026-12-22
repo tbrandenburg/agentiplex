@@ -19,9 +19,11 @@ var ErrNoObjectiveRoute = errors.New("no unambiguous team entry point")
 func isObjective(d Delivery) bool { return d.Kind == "until-done" && d.IngressMessageID != "" }
 
 // objectiveTarget applies the bootstrap convention: exactly one pool delivers
-// to its first reachable member (sorted by ID); otherwise exactly one registered
-// agent receives it. Anything else is rejected, never guessed. The recipient
-// only starts the objective; collaboration decides who resolves it.
+// to a member chosen by the same capacity-aware, rotating selection as pool
+// dispatch; otherwise exactly one registered agent receives it. Anything else
+// is rejected, never guessed. The picked member becomes the only agent allowed
+// to resolve the objective; collaboration decides the rest. It runs outside the
+// admission lock (probing may block); startFollow re-checks idleness under it.
 func (b *Bus) objectiveTarget(ctx context.Context) (target, assigned string, err error) {
 	pools, err := b.Collections("pool")
 	if err != nil {
@@ -31,19 +33,34 @@ func (b *Bus) objectiveTarget(ctx context.Context) (target, assigned string, err
 		return "", "", fmt.Errorf("%w: %d pools are configured", ErrNoObjectiveRoute, len(pools))
 	}
 	if len(pools) == 1 {
-		for _, m := range pools[0].Members {
-			a, e := b.Agent(m)
-			if errors.Is(e, ErrNotFound) {
-				continue
-			}
-			if e != nil {
-				return "", "", e
-			}
-			if b.probe(ctx, a.binding()) {
-				return m, m, nil
-			}
+		pool := pools[0]
+		b.mu.Lock()
+		active, err := b.activeCapacity("")
+		start := 0
+		if len(pool.Members) > 0 {
+			start = b.poolCursor[pool.ID] % len(pool.Members)
 		}
-		return "", "", fmt.Errorf("%w: no reachable member in pool %s", ErrNoObjectiveRoute, pools[0].ID)
+		b.mu.Unlock()
+		if err != nil {
+			return "", "", err
+		}
+		picked, busy, err := b.pickMember(ctx, pool.Members, start, active, func(index int, member string, _ Agent) (bool, bool, error) {
+			b.mu.Lock()
+			defer b.mu.Unlock()
+			target = member
+			b.poolCursor[pool.ID] = (index + 1) % len(pool.Members)
+			return true, false, nil
+		})
+		if err != nil {
+			return "", "", err
+		}
+		if picked {
+			return target, target, nil
+		}
+		if busy {
+			return "", "", fmt.Errorf("%w: every reachable member of pool %s is busy", ErrConflict, pool.ID)
+		}
+		return "", "", fmt.Errorf("%w: no reachable member in pool %s", ErrNoObjectiveRoute, pool.ID)
 	}
 	agents, err := b.Agents("", "")
 	if err != nil {
@@ -105,7 +122,7 @@ func (b *Bus) admitObjective(ctx context.Context, msg *a2a.Message, text string)
 func objectiveError(err error) error {
 	switch {
 	case errors.Is(err, ErrNoObjectiveRoute):
-		return a2a.NewError(a2a.ErrUnsupportedOperation, "text objectives need exactly one configured pool, or exactly one registered agent when no pool exists: "+err.Error())
+		return a2a.NewError(a2a.ErrUnsupportedOperation, "text objectives need exactly one configured pool (the team entry candidates), or exactly one registered agent when no pool exists: "+err.Error())
 	case err == ErrConflict:
 		return a2a.NewError(a2a.ErrInvalidParams, "messageId already used for different work")
 	case errors.Is(err, ErrConflict):

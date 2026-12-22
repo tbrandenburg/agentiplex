@@ -9,6 +9,7 @@ import (
 
 	"github.com/a2aproject/a2a-go/v2/a2a"
 	"github.com/tbrandenburg/agentiplex/core"
+	"github.com/tbrandenburg/agentiplex/internal/security"
 )
 
 func objectiveReq(id, text string, immediate bool) *a2a.SendMessageRequest {
@@ -161,6 +162,21 @@ func TestObjectiveBootstrapConvention(t *testing.T) {
 		turn := awaitFollowTurn(t, b, string(task.ID), 1)
 		if turn.Target != "alpha" || alpha.sends.Load() != 1 || beta.sends.Load() != 0 {
 			t.Fatalf("routing %s %d %d", turn.Target, alpha.sends.Load(), beta.sends.Load())
+		}
+		root, err := b.Delivery(string(task.ID))
+		if err != nil || root.Target != "alpha" || root.AssignedAgent != "alpha" {
+			t.Fatalf("assignment %q %q %v", root.Target, root.AssignedAgent, err)
+		}
+		if again := submitObjective(t, b, "pool", "Team objective"); again.ID != task.ID || beta.sends.Load() != 0 {
+			t.Fatalf("replay re-selected: %s %d", again.ID, beta.sends.Load())
+		}
+		foreign := security.WithPrincipal(ctx, security.Principal{Role: security.RoleAgent, AgentID: "beta"})
+		if _, err = b.ResolveFollow(foreign, string(task.ID), turn.ID, "done", "not mine"); !errors.Is(err, core.ErrNotFound) {
+			t.Fatalf("foreign resolution: %v", err)
+		}
+		owner := security.WithPrincipal(ctx, security.Principal{Role: security.RoleAgent, AgentID: "alpha"})
+		if _, err = b.ResolveFollow(owner, string(task.ID), turn.ID, "done", "mine"); err != nil {
+			t.Fatalf("assigned resolution: %v", err)
 		}
 	})
 }
