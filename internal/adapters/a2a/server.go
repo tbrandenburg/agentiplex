@@ -24,26 +24,18 @@ const AgentCardPath = a2asrv.WellKnownAgentCardPath
 type Ingress interface {
 	SendMessage(context.Context, *proto.SendMessageRequest) (proto.SendMessageResult, error)
 	GetTask(context.Context, *proto.GetTaskRequest) (*proto.Task, error)
+	ListTasks(context.Context, *proto.ListTasksRequest) (*proto.ListTasksResponse, error)
+	CancelTask(context.Context, *proto.CancelTaskRequest) (*proto.Task, error)
+	SubscribeToTask(context.Context, *proto.SubscribeToTaskRequest) iter.Seq2[proto.Event, error]
+	StreamMessage(context.Context, *proto.SendMessageRequest) iter.Seq2[proto.Event, error]
 }
 
 type requestHandler struct{ Ingress }
 
 var _ a2asrv.RequestHandler = (*requestHandler)(nil)
 
-func (*requestHandler) ListTasks(context.Context, *proto.ListTasksRequest) (*proto.ListTasksResponse, error) {
-	return nil, proto.ErrUnsupportedOperation
-}
-func (*requestHandler) CancelTask(context.Context, *proto.CancelTaskRequest) (*proto.Task, error) {
-	return nil, proto.ErrTaskNotCancelable
-}
-func (*requestHandler) SubscribeToTask(context.Context, *proto.SubscribeToTaskRequest) iter.Seq2[proto.Event, error] {
-	return unsupportedStream
-}
-func (*requestHandler) SendStreamingMessage(context.Context, *proto.SendMessageRequest) iter.Seq2[proto.Event, error] {
-	return unsupportedStream
-}
-func unsupportedStream(yield func(proto.Event, error) bool) {
-	yield(nil, proto.ErrUnsupportedOperation)
+func (h *requestHandler) SendStreamingMessage(ctx context.Context, r *proto.SendMessageRequest) iter.Seq2[proto.Event, error] {
+	return h.StreamMessage(ctx, r)
 }
 func (*requestHandler) GetTaskPushConfig(context.Context, *proto.GetTaskPushConfigRequest) (*proto.PushConfig, error) {
 	return nil, proto.ErrPushNotificationNotSupported
@@ -94,9 +86,16 @@ func Card(publicURL string) *proto.AgentCard {
 			proto.NewAgentInterface(publicURL+IngressPath, proto.TransportProtocolJSONRPC),
 			proto.NewAgentInterface(publicURL+RESTPath, proto.TransportProtocolHTTPJSON),
 		},
-		DefaultInputModes:  []string{"application/json"},
-		DefaultOutputModes: []string{"application/json"},
+		Capabilities:       proto.AgentCapabilities{Streaming: true},
+		DefaultInputModes:  []string{"text/plain", "application/json"},
+		DefaultOutputModes: []string{"text/plain", "application/json"},
 		Skills: []proto.AgentSkill{{
+			ID: "team-objective", Name: "Team objective",
+			Description: "Send an objective as plain text. The team collaborates and returns its own verdict as a text artifact. No target is needed. One open objective at a time; the task fails (not input-required) if the team is blocked, and cancellation is only possible while no work is running.",
+			Tags:        []string{"objective", "team", "collaboration"},
+			Examples:    []string{"Review this architecture and recommend whether to adopt it."},
+			InputModes:  []string{"text/plain"}, OutputModes: []string{"text/plain"},
+		}, {
 			ID: "send", Name: "Direct send",
 			Description: "Submit one data part with operation=send, target=registered agent ID and text=prompt; inspect the returned task via GetTask.",
 			Tags:        []string{"messaging", "collaboration", "durable-delivery"},

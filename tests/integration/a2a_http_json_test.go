@@ -84,7 +84,7 @@ func TestA2AHTTPJSONSharesTasksAndIdempotencyWithJSONRPC(t *testing.T) {
 	if _, err := rest.SendMessage(ctx, sendRequest("bad-target", "nobody", "x", true)); !errors.Is(err, a2a.ErrInvalidParams) {
 		t.Fatalf("REST unknown target: %v", err)
 	}
-	invalid := &a2a.SendMessageRequest{Message: a2a.NewMessage(a2a.MessageRoleUser, a2a.NewTextPart("plain"))}
+	invalid := &a2a.SendMessageRequest{Message: a2a.NewMessage(a2a.MessageRoleUser, a2a.NewDataPart(map[string]any{"operation": "bogus"}))}
 	if _, err := rest.SendMessage(ctx, invalid); !errors.Is(err, a2a.ErrInvalidParams) {
 		t.Fatalf("REST invalid input: %v", err)
 	}

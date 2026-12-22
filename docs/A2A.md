@@ -8,10 +8,44 @@ The Agent Card advertises two interfaces, both A2A version 1.0 and both served b
 
 | Binding | Interface URL | Routes |
 |---|---|---|
-| JSON-RPC | `<public_url>/a2a` | `SendMessage`, `GetTask` |
-| HTTP+JSON | `<public_url>/a2a/rest` | `POST /message:send`, `GET /tasks/{id}` (relative to the interface URL) |
+| JSON-RPC | `<public_url>/a2a` | `SendMessage`, `SendStreamingMessage`, `GetTask`, `ListTasks`, `CancelTask`, `SubscribeToTask` |
+| HTTP+JSON | `<public_url>/a2a/rest` | `POST /message:send`, `POST /message:stream`, `GET /tasks/{id}`, `GET /tasks`, `POST /tasks/{id}:cancel`, `GET /tasks/{id}:subscribe` (relative to the interface URL) |
 
-Supported on both: `SendMessage` (direct send, broadcast, dispatch) and `GetTask`. Not supported on either (reported as the standard unsupported-operation errors): streaming, task subscription, listing, cancellation and push notifications; the card advertises none of them.
+Supported on both: `SendMessage`, `SendStreamingMessage`, `GetTask`, `ListTasks`, `CancelTask` and `SubscribeToTask`; the card advertises `streaming`. Not supported on either (standard errors): push notifications and the extended card; the card advertises neither.
+
+## Team-objective skill
+
+Send an objective as ordinary text; no target, extension or Agentiplex SDK is needed. The team collaborates and its own verdict is returned as a text artifact of one A2A task.
+
+```sh
+# JSON-RPC
+curl -fsS http://127.0.0.1:8080/a2a -H 'Content-Type: application/json' -H 'A2A-Version: 1.0' -d '{
+  "jsonrpc":"2.0","id":1,"method":"SendMessage",
+  "params":{"message":{"messageId":"obj-1","role":"ROLE_USER","parts":[{"text":"Review this architecture and recommend."}]},"configuration":{"returnImmediately":true}}
+}'
+# HTTP+JSON, streaming (SSE): initial task, status updates, final artifact and terminal status
+curl -N http://127.0.0.1:8080/a2a/rest/message:stream -H 'Content-Type: application/json' -H 'A2A-Version: 1.0' -d '{
+  "message":{"messageId":"obj-2","role":"ROLE_USER","parts":[{"text":"Review this architecture and recommend."}]}}'
+# Re-attach, list, cancel
+curl -N http://127.0.0.1:8080/a2a/rest/tasks/TASK_ID:subscribe -H 'A2A-Version: 1.0'
+curl -fsS http://127.0.0.1:8080/a2a/rest/tasks -H 'A2A-Version: 1.0'
+curl -fsS -X POST http://127.0.0.1:8080/a2a/rest/tasks/TASK_ID:cancel -H 'A2A-Version: 1.0'
+```
+
+**Bootstrap convention.** The first message goes to the first reachable member (by sorted ID) of the only configured pool, otherwise to the only registered agent. With neither, the request is rejected as unsupported; nothing is guessed or broadcast. The receiving agent and its teammates decide how to collaborate. Individual completed deliveries never complete the task: the objective completes only when an authorized participant explicitly resolves it (MCP/CLI).
+
+| Objective state | A2A task state |
+|---|---|
+| submitted / working (including later turns) | SUBMITTED / WORKING |
+| resolved done (verdict is the text artifact) | COMPLETED |
+| resolved blocked or uncertain, or follow-through exhausted | FAILED (status message explains; never INPUT_REQUIRED) |
+| canceled by the caller | CANCELED |
+
+**Streaming.** `SendStreamingMessage` and `SubscribeToTask` emit the current task, status updates, then the verdict artifact and terminal status, and end at a terminal state. Closing the connection never cancels work: re-attach with `SubscribeToTask`. Subscribing to a terminal task is `UnsupportedOperation`; use `GetTask`. Blocking `SendMessage` and `GetTask` show the same final result.
+
+**Cancel and list.** `CancelTask` succeeds only while no admitted work is running; otherwise `TaskNotCancelable` and the work stays visible (no false cancellation, no downstream replay). `ListTasks` is caller-scoped, newest first, paged, and filterable by context, status and timestamp.
+
+**Limits.** One open objective at a time; a second is `UnsupportedOperation`. In secure mode only the operator may submit objectives. A new objective in an existing `contextId` is a new task. Duplicate `messageId` returns the same task; conflicting text is `InvalidParams`.
 
 ### Browser access (CORS)
 
@@ -42,7 +76,7 @@ SendMessage with returnImmediately=true returns after durable enqueue. The defau
 | input-required | INPUT_REQUIRED (not resumable) |
 | auth-required | AUTH_REQUIRED |
 
-The original downstream message/task JSON is returned as a data artifact named downstream-response. Agentiplex-specific metadata under https://github.com/tbrandenburg/agentiplex exposes deliveryState, target and downstream task/context references. History contains the reconstructed original structured input (historyLength=0 omits it). Direct native A2A-to-A2A tasks support same-task text continuation as described below. Cancellation, list, push notifications, streaming and multi-tenant routing remain unsupported. Unsupported operations return native A2A errors and are not advertised.
+The original downstream message/task JSON is returned as a data artifact named downstream-response. Agentiplex-specific metadata under https://github.com/tbrandenburg/agentiplex exposes deliveryState, target and downstream task/context references. History contains the reconstructed original structured input (historyLength=0 omits it). Direct native A2A-to-A2A tasks support same-task text continuation as described below. Push notifications and multi-tenant routing remain unsupported. Unsupported operations return native A2A errors and are not advertised.
 
 ## Provider-free demo
 
@@ -82,7 +116,7 @@ Without the secured configuration below the service is trusted-local only (loopb
 
 ## Collaboration skills (PR #3)
 
-The same structured data contract accepts operation=broadcast (target is a group ID) and operation=dispatch (target is a pool ID). Broadcast tasks return a broadcast-recipients artifact with child IDs and statuses; a partial result maps to A2A FAILED with deliveryState=partial. Dispatch metadata includes assignedAgent. See [COLLABORATION.md](COLLABORATION.md). Streaming A2A task events remain unsupported; the separate admin event SSE API is not an A2A transport.
+The same structured data contract accepts operation=broadcast (target is a group ID) and operation=dispatch (target is a pool ID). Broadcast tasks return a broadcast-recipients artifact with child IDs and statuses; a partial result maps to A2A FAILED with deliveryState=partial. Dispatch metadata includes assignedAgent. See [COLLABORATION.md](COLLABORATION.md). Structured skills return their task through `GetTask`; streaming events are produced for team objectives. The separate admin event SSE API is not an A2A transport.
 
 ## Authenticated deployment (PR #7)
 
