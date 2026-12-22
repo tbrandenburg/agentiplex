@@ -53,7 +53,7 @@ func TestWaitAndSendWait(t *testing.T) {
 }
 
 func TestWaitReportsUncertainAndRejectsNonterminal(t *testing.T) {
-	for _, state := range []string{"failed", "uncertain", "partial", "auth-required", "input-required", "accepted"} {
+	for _, state := range []string{"failed", "uncertain", "partial", "canceled", "auth-required", "input-required", "accepted"} {
 		t.Run(state, func(t *testing.T) {
 			s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				fmt.Fprintf(w, "{\"id\":\"receipt\",\"target\":\"lead\",\"state\":%q}", state)

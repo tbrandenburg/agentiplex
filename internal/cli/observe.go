@@ -55,7 +55,7 @@ func waitAndPrint(c *cobra.Command, r *remote, id string, raw bool) error {
 		return fmt.Errorf("wait returned unexpected delivery ID")
 	}
 	switch d.State {
-	case "completed", "failed", "partial", "uncertain", "input-required", "auth-required":
+	case "completed", "failed", "partial", "uncertain", "canceled", "input-required", "auth-required":
 	default:
 		return fmt.Errorf("wait returned nonterminal state %q", d.State)
 	}
